@@ -141,6 +141,43 @@ public sealed class BoxSetCoverTests : IDisposable
         Assert.False(item.HasImage(ImageType.Primary));
     }
 
+    [Fact]
+    public void UpdateFolder_ReplacesTheFormerCopyOfASingleCover()
+    {
+        var item = new Folder { Name = "Author" };
+        var books = new[] { Book("a"), Book("b"), Book("c") };
+        Directory.CreateDirectory(_folder);
+        var copy = Path.Combine(_folder, "poster.jpg");
+        File.Copy(books[0].GetImagePath(ImageType.Primary, 0), copy);
+        item.SetImage(new ItemImageInfo { Path = copy, Type = ImageType.Primary }, 0);
+
+        Assert.True(BoxSetCover.UpdateFolder(item, books, _folder, _imageProcessor.Object));
+
+        Assert.False(File.Exists(copy));
+        Assert.Equal(["a", "c", "b", "a"], Assert.Single(_collages).InputPaths.Select(Path.GetFileNameWithoutExtension));
+        Assert.False(BoxSetCover.UpdateFolder(item, books, _folder, _imageProcessor.Object));
+    }
+
+    [Fact]
+    public void UpdateFolder_LeavesAnUploadedCoverAlone()
+    {
+        var item = new Folder { Name = "Author" };
+        Directory.CreateDirectory(_folder);
+        var uploaded = Path.Combine(_folder, "poster.jpg");
+        File.WriteAllText(uploaded, "uploaded");
+        item.SetImage(new ItemImageInfo { Path = uploaded, Type = ImageType.Primary }, 0);
+
+        Assert.False(BoxSetCover.UpdateFolder(item, [Book("a"), Book("b")], _folder, _imageProcessor.Object));
+        Assert.True(File.Exists(uploaded));
+    }
+
+    private Book Book(string name)
+    {
+        var book = new Book { Id = Guid.NewGuid(), Name = name };
+        book.SetImage(new ItemImageInfo { Path = CreateFile(name), Type = ImageType.Primary }, 0);
+        return book;
+    }
+
     private bool Update(BoxSet item, params BaseItem[] children)
         => BoxSetCover.Update(item, () => children, _folder, _imageProcessor.Object);
 

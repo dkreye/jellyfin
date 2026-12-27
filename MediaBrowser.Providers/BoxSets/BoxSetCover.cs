@@ -78,7 +78,7 @@ public static class BoxSetCover
     /// <param name="item">The collection.</param>
     /// <param name="path">The path of the image.</param>
     /// <returns>Whether the cover changed.</returns>
-    public static bool Set(BoxSet item, string path)
+    public static bool Set(BaseItem item, string path)
     {
         if (string.Equals(item.GetImageInfo(ImageType.Primary, 0)?.Path, path, StringComparison.Ordinal))
         {
@@ -137,53 +137,40 @@ public static class BoxSetCover
     /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
     /// <returns>Whether the cover of the collection changed.</returns>
     public static bool Update(BoxSet item, Func<IReadOnlyList<BaseItem>> getChildren, string folder, IImageProcessor imageProcessor)
+        => UpdateFromSources(item, () => SelectSources(getChildren()), folder, imageProcessor);
+
+    /// <summary>
+    /// Checks whether the cover of a folder may be a copy of the cover of a title in it, made by a former version.
+    /// </summary>
+    /// <param name="item">The folder.</param>
+    /// <param name="folder">The internal metadata folder of the folder.</param>
+    /// <returns>Whether it is a copy or was uploaded.</returns>
+    public static bool MayBeFormerCopy(Folder item, string folder)
+        => item.GetImageInfo(ImageType.Primary, 0) is { } current && !IsGenerated(current, folder) && IsIn(current, folder);
+
+    /// <summary>
+    /// Creates or updates the cover of a folder from the first titles in it, unless it has a real one.
+    /// </summary>
+    /// <param name="item">The folder.</param>
+    /// <param name="children">The first titles in the folder, in order.</param>
+    /// <param name="folder">The internal metadata folder of the folder.</param>
+    /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
+    /// <returns>Whether the cover of the folder changed.</returns>
+    public static bool UpdateFolder(Folder item, IReadOnlyList<BaseItem> children, string folder, IImageProcessor imageProcessor)
     {
+        var sources = children.Where(HasPoster).ToArray();
+
+        // Former versions copied the cover of a single title. The copy would be found again, so it has to go
         var current = item.GetImageInfo(ImageType.Primary, 0);
-        if (current is not null && !IsGenerated(current, folder))
+        if (current is not null
+            && MayBeFormerCopy(item, folder)
+            && sources.Any(i => HasSameContent(i.GetImagePath(ImageType.Primary, 0), current.Path)))
         {
-            return false;
+            item.RemoveImage(current);
+            File.Delete(current.Path);
         }
 
-        var sources = SelectSources(getChildren());
-        if (sources.Count == 0 || (sources.Count > 1 && !imageProcessor.SupportsImageCollageCreation))
-        {
-            return false;
-        }
-
-        var posters = sources.Select(i => i.GetImagePath(ImageType.Primary, 0)).ToArray();
-        var path = Path.Combine(folder, GetFileName(posters));
-        if (string.Equals(current?.Path, path, StringComparison.Ordinal) && File.Exists(path))
-        {
-            return false;
-        }
-
-        Directory.CreateDirectory(folder);
-        if (!File.Exists(path))
-        {
-            var temporaryPath = Path.Combine(folder, "tmp-" + Path.GetFileName(path));
-            if (posters.Length == 1)
-            {
-                File.Copy(posters[0], temporaryPath, true);
-            }
-            else
-            {
-                var isSquare = sources.All(i => i is MusicAlbum or Audio or MusicArtist);
-                imageProcessor.CreateImageCollage(
-                    new ImageCollageOptions
-                    {
-                        InputPaths = Arrange(posters),
-                        OutputPath = temporaryPath,
-                        Width = 800,
-                        Height = isSquare ? 800 : 1200
-                    },
-                    item.Name);
-            }
-
-            File.Move(temporaryPath, path, true);
-        }
-
-        Set(item, path);
-        return true;
+        return UpdateFromSources(item, () => sources.DistinctBy(GetTitleKey).Take(MaxPosters).ToArray(), folder, imageProcessor);
     }
 
     /// <summary>
@@ -191,7 +178,7 @@ public static class BoxSetCover
     /// </summary>
     /// <param name="item">The collection.</param>
     /// <param name="folder">The internal metadata folder of the collection.</param>
-    public static void DeleteUnused(BoxSet item, string folder)
+    public static void DeleteUnused(BaseItem item, string folder)
     {
         if (!Directory.Exists(folder))
         {
@@ -245,10 +232,73 @@ public static class BoxSetCover
             _ => [posters[0], posters[2], posters[1], posters[3]]
         };
 
+    private static bool UpdateFromSources(Folder item, Func<IReadOnlyList<BaseItem>> getSources, string folder, IImageProcessor imageProcessor)
+    {
+        var current = item.GetImageInfo(ImageType.Primary, 0);
+        if (current is not null && !IsGenerated(current, folder))
+        {
+            return false;
+        }
+
+        var sources = getSources();
+        if (sources.Count == 0 || (sources.Count > 1 && !imageProcessor.SupportsImageCollageCreation))
+        {
+            return false;
+        }
+
+        var posters = sources.Select(i => i.GetImagePath(ImageType.Primary, 0)).ToArray();
+        var path = Path.Combine(folder, GetFileName(posters));
+        if (string.Equals(current?.Path, path, StringComparison.Ordinal) && File.Exists(path))
+        {
+            return false;
+        }
+
+        Directory.CreateDirectory(folder);
+        if (!File.Exists(path))
+        {
+            var temporaryPath = Path.Combine(folder, "tmp-" + Path.GetFileName(path));
+            if (posters.Length == 1)
+            {
+                File.Copy(posters[0], temporaryPath, true);
+            }
+            else
+            {
+                var isSquare = sources.All(i => i is MusicAlbum or Audio or MusicArtist);
+                imageProcessor.CreateImageCollage(
+                    new ImageCollageOptions
+                    {
+                        InputPaths = Arrange(posters),
+                        OutputPath = temporaryPath,
+                        Width = 800,
+                        Height = isSquare ? 800 : 1200
+                    },
+                    item.Name);
+            }
+
+            File.Move(temporaryPath, path, true);
+        }
+
+        Set(item, path);
+        return true;
+    }
+
     private static bool HasPrefix(ItemImageInfo? image, string folder, string prefix)
         => image is not null
             && Path.GetFileName(image.Path).StartsWith(prefix, StringComparison.Ordinal)
-            && string.Equals(Path.GetDirectoryName(image.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.Ordinal);
+            && IsIn(image, folder);
+
+    private static bool IsIn(ItemImageInfo image, string folder)
+        => string.Equals(Path.GetDirectoryName(image.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.Ordinal);
+
+    private static bool HasSameContent(string path, string otherPath)
+    {
+        var file = new FileInfo(path);
+        var other = new FileInfo(otherPath);
+        return file.Exists
+            && other.Exists
+            && file.Length == other.Length
+            && File.ReadAllBytes(path).AsSpan().SequenceEqual(File.ReadAllBytes(otherPath));
+    }
 
     private static bool HasPoster(BaseItem item)
     {
