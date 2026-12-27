@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Extensions;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
@@ -800,6 +801,8 @@ namespace MediaBrowser.Providers.Manager
 
             var foundImageTypes = new List<ImageType>();
 
+            IReadOnlyCollection<string>? localTags = null;
+
             // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
             // local metadata saving enabled: the files may be maintained by hand and then win over online data.
             if (options.SearchResult is null)
@@ -849,6 +852,7 @@ namespace MediaBrowser.Providers.Manager
                                 refreshResult.UpdateType |= ItemUpdateType.ImageUpdate;
                             }
 
+                            localTags = localItem.Item.Tags;
                             MergeData(localItem, temp, [], false, true);
                             refreshResult.UpdateType |= ItemUpdateType.MetadataImport;
 
@@ -917,6 +921,12 @@ namespace MediaBrowser.Providers.Manager
                             // Case for Scan for new and updated files
                             || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
                         MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
+                    }
+
+                    // Tags are only ever added above, but an item has to leave a collection when its tag is removed
+                    if (localTags is not null && !item.LockedFields.Contains(MetadataField.Tags))
+                    {
+                        item.Tags = TagCollection.RemoveStale(item.Tags, localTags);
                     }
                 }
             }

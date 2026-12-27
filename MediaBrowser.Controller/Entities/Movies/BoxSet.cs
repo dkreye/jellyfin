@@ -11,6 +11,7 @@ using Jellyfin.Data;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Querying;
@@ -94,9 +95,9 @@ namespace MediaBrowser.Controller.Entities.Movies
 
         /// <inheritdoc />
         protected override string CreateSortName()
-            => string.IsNullOrEmpty(DefaultSortName)
+            => TagCollection.GetSortPrefix(Path) + (string.IsNullOrEmpty(DefaultSortName)
                 ? base.CreateSortName()
-                : GetSortName(DefaultSortName, EnableAlphaNumericSorting, ConfigurationManager.Configuration);
+                : GetSortName(DefaultSortName, EnableAlphaNumericSorting, ConfigurationManager.Configuration));
 
         public override double GetDefaultPrimaryImageAspectRatio()
             => 2.0 / 3;

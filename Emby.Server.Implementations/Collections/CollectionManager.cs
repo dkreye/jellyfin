@@ -162,7 +162,7 @@ namespace Emby.Server.Implementations.Collections
             // Need to use the [boxset] suffix
             // If internet metadata is not found, or if xml saving is off there will be no collection.xml
             // This could cause it to get re-resolved as a plain folder
-            var folderName = _fileSystem.GetValidFilename(name) + " [boxset]";
+            var folderName = options.FolderName ?? _fileSystem.GetValidFilename(name) + " [boxset]";
 
             var parentFolder = await GetCollectionsFolder(true).ConfigureAwait(false);
 
@@ -335,7 +335,8 @@ namespace Emby.Server.Implementations.Collections
         {
             var results = new Dictionary<Guid, BaseItem>();
 
-            var allBoxSets = GetCollections(user).ToList();
+            // Items are not replaced by the collections of their tags
+            var allBoxSets = GetCollections(user).Where(i => !TagCollection.IsPath(i.Path)).ToList();
 
             foreach (var item in items)
             {

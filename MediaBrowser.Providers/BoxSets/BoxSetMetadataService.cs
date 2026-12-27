@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
@@ -112,7 +113,11 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
             }
 
             var (sortTitle, plot) = ReadOwnNfo(ownFolder);
-            sortTitle ??= BoxSetCover.Order(children.Value).Select(i => i.ForcedSortName).FirstOrDefault(i => !string.IsNullOrEmpty(i));
+            if (!TagCollection.IsPath(boxSet.Path))
+            {
+                sortTitle ??= BoxSetCover.Order(children.Value).Select(i => i.ForcedSortName).FirstOrDefault(i => !string.IsNullOrEmpty(i));
+            }
+
             if (!string.Equals(boxSet.DefaultSortName, sortTitle, StringComparison.Ordinal))
             {
                 boxSet.DefaultSortName = sortTitle;

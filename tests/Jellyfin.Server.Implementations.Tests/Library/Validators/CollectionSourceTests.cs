@@ -85,6 +85,20 @@ public class CollectionSourceTests
         Assert.True(_sources["Star Trek"].IsNamedByNfo);
     }
 
+    [Fact]
+    public void AddTags_OnlyCollectionTags_IgnoringCase()
+    {
+        var sources = new Dictionary<string, HashSet<Guid>>(StringComparer.OrdinalIgnoreCase);
+        var movie = new Movie { Id = Guid.NewGuid(), Tags = ["dog", "topic-Hunde", "fav-Dietmar"] };
+        var series = new Series { Id = Guid.NewGuid(), Tags = ["Topic-hunde"] };
+        CollectionSource.AddTags(sources, movie);
+        CollectionSource.AddTags(sources, series);
+
+        Assert.Equal(["topic-Hunde", "fav-Dietmar"], sources.Keys);
+        Assert.Equal([movie.Id, series.Id], sources["topic-Hunde"]);
+        Assert.Equal([movie.Id], sources["fav-Dietmar"]);
+    }
+
     private static Movie Nfo(params (string Name, string? TmdbId)[] sets)
     {
         var movie = new Movie { Id = Guid.NewGuid() };

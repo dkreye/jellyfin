@@ -758,6 +758,7 @@ public class LibraryController : BaseJellyfinApiController
         }
 
         var collections = _collectionManager.GetCollectionsContainingItem(user, item.Id)
+            .Where(i => !TagCollection.IsPath(i.Path))
             .Select(i => (Collection: i, Items: i.GetChildren(user, true, null)))
             .ToList();
         var items = collections.SelectMany(i => i.Items).DistinctBy(i => i.Id).ToList();
@@ -821,6 +822,7 @@ public class LibraryController : BaseJellyfinApiController
 
         var visibleCollections = _collectionManager
             .GetCollectionsContainingItem(user, item.Id)
+            .Where(i => !TagCollection.IsPath(i.Path))
             .OrderBy(i => i.SortName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();

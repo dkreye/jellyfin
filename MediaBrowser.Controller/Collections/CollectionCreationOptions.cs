@@ -19,6 +19,11 @@ namespace MediaBrowser.Controller.Collections
 
         public string Name { get; set; }
 
+        /// <summary>
+        /// Gets or sets the name of the folder. The default is made from the name of the collection.
+        /// </summary>
+        public string FolderName { get; set; }
+
         public Guid? ParentId { get; set; }
 
         public bool IsLocked { get; set; }
