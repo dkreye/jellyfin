@@ -311,6 +311,18 @@ public class ItemsController : BaseJellyfinApiController
             item = _libraryManager.GetUserRootFolder();
         }
 
+        // The library being listed. Its movies may be grouped into collections, so those can turn up in any listing
+        Guid? libraryId = null;
+        if (linkedChildAncestorIds.Length == 1)
+        {
+            libraryId = linkedChildAncestorIds[0];
+        }
+        else if (item is ICollectionFolder or UserView
+            && item is not IHasCollectionType { CollectionType: CollectionType.boxsets or CollectionType.playlists })
+        {
+            libraryId = parentId;
+        }
+
         if (item is not Folder folder)
         {
             folder = _libraryManager.GetUserRootFolder();
@@ -629,10 +641,18 @@ public class ItemsController : BaseJellyfinApiController
             result = new QueryResult<BaseItem>(itemsArray);
         }
 
+        var dtos = _dtoService.GetBaseItemDtos(result.Items, dtoOptions, user, skipVisibilityCheck: true);
+
+        // Collections listed for one library count the items of that library only
+        if (libraryId.HasValue && dtoOptions.ContainsField(ItemFields.ChildCount))
+        {
+            LibraryChildCountHelper.Apply(_libraryManager, result.Items, dtos, libraryId.Value, user);
+        }
+
         return new QueryResult<BaseItemDto>(
             startIndex,
             result.TotalRecordCount,
-            _dtoService.GetBaseItemDtos(result.Items, dtoOptions, user, skipVisibilityCheck: true));
+            dtos);
     }
 
     /// <summary>

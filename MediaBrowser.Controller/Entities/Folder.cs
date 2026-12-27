@@ -1071,6 +1071,15 @@ namespace MediaBrowser.Controller.Entities
         {
             if (query.ItemIds.Length > 0)
             {
+                // The ids still have to be below this folder, as in QueryRecursive
+                if (query.Recursive
+                    && this is not UserRootFolder
+                    && this is not AggregateFolder
+                    && query.ParentId.IsEmpty())
+                {
+                    query.Parent = this;
+                }
+
                 var result = LibraryManager.GetItemsResult(query);
 
                 if (query.OrderBy.Count == 0 && query.ItemIds.Length > 1)
