@@ -57,6 +57,9 @@ namespace MediaBrowser.Controller.Entities.Movies
         /// <value>The TMDb ids by name of the collection.</value>
         public Dictionary<string, string> CollectionTmdbIds { get; set; }
 
+        /// <inheritdoc />
+        public string[] FormerCollectionNames { get; set; } = [];
+
         /// <summary>
         /// Adds a collection named in the NFO.
         /// </summary>

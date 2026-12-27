@@ -802,6 +802,7 @@ namespace MediaBrowser.Providers.Manager
             var foundImageTypes = new List<ImageType>();
 
             IReadOnlyCollection<string> localTags = null;
+            IHasNfoCollections localCollections = null;
 
             // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
             // local metadata saving enabled: the files may be maintained by hand and then win over online data.
@@ -853,6 +854,7 @@ namespace MediaBrowser.Providers.Manager
                             }
 
                             localTags = localItem.Item.Tags;
+                            localCollections = localItem.Item as IHasNfoCollections;
                             MergeData(localItem, temp, [], false, true);
                             refreshResult.UpdateType |= ItemUpdateType.MetadataImport;
 
@@ -900,6 +902,12 @@ namespace MediaBrowser.Providers.Manager
             {
                 if (refreshResult.UpdateType > ItemUpdateType.None)
                 {
+                    // The stored collections would fill the gap if the NFO names none any more
+                    if (localCollections is not null && item is IHasNfoCollections itemCollections)
+                    {
+                        IHasNfoCollections.Leave(itemCollections, localCollections);
+                    }
+
                     // Erasing the old values is only safe when a remote provider returned something to
                     // replace them with. If every one of them failed there is no replacement, and wiping the
                     // item would turn a provider being temporarily unreachable into permanent data loss.

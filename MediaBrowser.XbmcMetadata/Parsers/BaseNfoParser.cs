@@ -150,6 +150,7 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                     }
                 }
 
+                SetCompletelyRead(item.Item);
                 return;
             }
 
@@ -216,9 +217,15 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                         }
                     }
                 }
+
+                SetCompletelyRead(item.Item);
             }
             catch (XmlException)
             {
+                if (item.Item is IHasNfoCollections collections)
+                {
+                    collections.CollectionTmdbIds = null;
+                }
             }
         }
 
@@ -1099,6 +1106,15 @@ namespace MediaBrowser.XbmcMetadata.Parsers
             }
             catch (XmlException)
             {
+            }
+        }
+
+        // Only a file read to its end tells that the item left a collection
+        private static void SetCompletelyRead(T item)
+        {
+            if (item is IHasNfoCollections collections)
+            {
+                collections.CollectionTmdbIds ??= [];
             }
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Jellyfin.Data.Enums;
@@ -287,6 +288,27 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
             Assert.Equal("Blade Runner", item.CollectionName);
             Assert.Equal([new KeyValuePair<string, string>("Blade Runner", "422837")], item.CollectionTmdbIds);
             Assert.Equal("422837", item.GetProviderId(MetadataProvider.TmdbCollection));
+        }
+
+        [Theory]
+        [InlineData("<movie><title>A</title></movie>", true)]
+        [InlineData("<movie><title>A</title><plot></movie>", false)]
+        [InlineData("<movie><set>B</set><plot>x</plot><plot></movie>", false)]
+        public void Fetch_BrokenFile_IsNotCompletelyRead(string xml, bool completelyRead)
+        {
+            var result = new MetadataResult<Video>() { Item = new Movie() };
+            var path = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(path, xml);
+                _parser.Fetch(result, path, CancellationToken.None);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+
+            Assert.Equal(completelyRead, ((Movie)result.Item).CollectionTmdbIds is not null);
         }
 
         [Fact]
