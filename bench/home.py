@@ -44,52 +44,27 @@ def show(when):
     for x in items():
         d=req('GET','/Items/'+x['Id'],{'userId':uid})
         print(' ',d['Type'],os.path.basename(d['Path']),'| Name',d['Name'],'| Sort',d.get('ForcedSortName'),d.get('SortName'),'| Plot',d.get('Overview'),'| Jahr',d.get('ProductionYear'),'| Tags',d.get('Tags'),'| Genres',d.get('Genres'),'| Leute',[p['Name'] for p in d.get('People',[])],'| Locked',d.get('LockData'))
-def nfo(p,t): open('/b/media/'+p,'w').write(t)
-av=req('GET','/Libraries/AvailableOptions',{'libraryContentType':'homevideos','isNewLibrary':'true'})
-print('Reader',av.get('MetadataReaders'),'Saver',av.get('MetadataSavers'))
 
-
-os.makedirs('/b/media/Filme',exist_ok=True); os.makedirs('/b/media/Zwei',exist_ok=True)
-for lib,n,st in (('Filme','A','Bond Reihe'),('Filme','B','Bond Reihe'),('Zwei','C','Zwei Reihe'),('Zwei','D','Zwei Reihe')):
-    d='/b/media/%s/%s'%(lib,n); os.makedirs(d,exist_ok=True); os.link('/b/media/src.mkv',d+'/%s.mkv'%n); open(d+'/%s.nfo'%n,'w').write('<movie><title>%s</title><set><name>%s</name></set></movie>'%(n,st))
-
-A='/b/media/assets/bond reihe'; os.makedirs(A,exist_ok=True)
-import shutil
-def img(p,src): shutil.copy('/b/media/'+src,p)
-os.makedirs('/b/media/Heim/Album',exist_ok=True)
-for p in ('Heim/Album/IMG1.jpg','Heim/Album/IMG2.jpg','Heim/flach.jpg','Heim/flach-2.jpg','Heim/lose.jpg','Heim/Urlaub/bild.jpg','Heim/Urlaub/poster.jpg'): img('/b/media/'+p,'rot.jpg')
-os.makedirs('/b/media/Heim/Einzel/extras',exist_ok=True); os.link('/b/media/src.mkv','/b/media/Heim/Einzel/extras/Aufbau.mkv')
-os.makedirs('/b/media/Heim/Suffix',exist_ok=True); os.link('/b/media/src.mkv','/b/media/Heim/Suffix/film.mkv'); os.link('/b/media/src.mkv','/b/media/Heim/Suffix/film-behindthescenes.mkv')
-off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','BoxSet')]
-for n in ('Filme','Zwei'): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'movies','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
-scan(); time.sleep(5)
-
-img(A+'/poster.jpg','rot.jpg'); img(A+'/background.jpg','rot.jpg')
-import hashlib,struct
-def box(when):
+def film(lib,ordner,datei,ids,edition=''):
+    d='/b/media/%s/%s'%(lib,ordner); os.makedirs(d,exist_ok=True); os.link('/b/media/src.mkv',d+'/%s.mkv'%datei)
+    open(d+'/%s.nfo'%datei,'w').write('<movie><title>%s</title><year>2000</year>%s%s</movie>'%(ordner.split(' (')[0],ids,'<edition>%s</edition>'%edition if edition else ''))
+U=lambda t,i:'<uniqueid type="tmdb" default="true">%s</uniqueid><uniqueid type="imdb">%s</uniqueid>'%(t,i)
+K=lambda t,i:'<id>%s</id><tmdbid>%s</tmdbid>'%(i,t)
+film('Filme','Alpha (2000)','Alpha (2000)',U(11,'tt0000011')); film('Filme','Beta (2000)','Beta (2000)',U(12,'tt0000012')); film('Filme','Gamma (2000)','Gamma (2000)',U(13,'tt0000013'))
+film('Mehr','Alpha (2000)','Alpha (2000) - Directors Cut',U(11,'tt0000011'),'Directors Cut')
+film('Mehr','Beta (2000)','Beta (2000) - 4K',K(12,'tt0000012'),'4K')
+film('Mehr','Gamma (2000)','Gamma (2000) - A',U(13,'tt0000013'),'A'); film('Mehr','Gamma (2000)','Gamma (2000) - B',U(13,'tt0000013'),'B')
+off=[{'Type':'Movie','MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]}]
+def lib(n,ct='movies'): req('POST','/Library/VirtualFolders',dict(name=n,refreshLibrary='false',**({'collectionType':ct} if ct else {})),{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
+def q(when):
     print('=====',when)
-    for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']:
-        r=[]
-        for t in ('Primary','Backdrop/0'):
-            try: r.append((t,len(req('GET','/Items/%s/Images/%s'%(x['Id'],t)))))
-            except Exception as e: r.append((t,str(e)[:20]))
-        print('=====  ',x['Name'],'Backdrops',len(x.get('BackdropImageTags') or []),r)
-    print('=====   Original noch da',sorted(os.listdir(A)))
-box('ohne Dateien'); scan(); time.sleep(4); box('mit rot'); 
-img(A+'/background.jpg','blau.jpg'); os.utime(A+'/background.jpg',(time.time()+200,)*2); scan(); time.sleep(4); box('Hintergrund getauscht')
-scan(); time.sleep(3); box('nochmal gescannt')
-os.remove(A+'/background.jpg'); scan(); time.sleep(4); box('Hintergrund geloescht')
-os.remove(A+'/poster.jpg'); scan(); time.sleep(4); box('Poster geloescht')
-for v in req('GET','/Library/VirtualFolders'): req('DELETE','/Library/VirtualFolders',{'name':v['Name'],'refreshLibrary':'false'})
-for photos in (True,False):
-    n='Heim%s'%photos
-    req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'homevideos','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'EnablePhotos':photos,'PathInfos':[{'Path':'/media/Heim'}],'EnableRealtimeMonitor':False}})
-    scan(); time.sleep(4); print('===== Fotos aktiv',photos)
-    v=[x for x in req('GET','/Users/%s/Views'%uid)['Items'] if x['Name']==n][0]
-    def tree(pid,ind):
-        for x in req('GET','/Items',{'userId':uid,'ParentId':pid,'Fields':'Path','SortBy':'SortName'})['Items']:
-            e=len(req('GET','/Items/%s/SpecialFeatures'%x['Id'],{'userId':uid})) if x['Type']=='Video' else ''
-            print('=====  ',ind,x['Type'],os.path.basename(x['Path']),'Extras %s'%e if e!='' else '','Bild' if x.get('ImageTags',{}).get('Primary') else 'kein Bild')
-            if x.get('IsFolder'): tree(x['Id'],ind+'   ')
-    tree(v['Id'],'')
-    req('DELETE','/Library/VirtualFolders',{'name':n,'refreshLibrary':'false'})
+    for v in req('GET','/Users/%s/Views'%uid)['Items']:
+        r=req('GET','/Items',{'userId':uid,'ParentId':v['Id'],'Recursive':'true','StartIndex':'0','Limit':'500','EnableTotalRecordCount':'true','IncludeItemTypes':'Movie','Fields':'ProviderIds','SortBy':'SortName','CollapseBoxSetItems':'false','ExcludeLocationTypes':'Virtual'})
+        print('===== ',v['Name'],v.get('CollectionType'),v['Type'],r['TotalRecordCount'])
+        for x in r['Items']: print('=====    ',x['Name'],x.get('Edition'),x.get('ProviderIds'),'Played',x['UserData']['Played'],'PlayCount',x['UserData'].get('PlayCount'),'Rating',x['UserData'].get('Rating'),'Quellen',x.get('MediaSourceCount'))
+lib('Filme'); scan(); time.sleep(3)
+for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie'})['Items']:
+    req('POST','/UserPlayedItems/'+x['Id'],{'userId':uid,'datePlayed':'2020-01-01T00:00:00Z'}); req('POST','/UserItems/%s/UserData'%x['Id'],{'userId':uid},{'Rating':8})
+q('erste Bibliothek, alles gesehen')
+lib('Mehr'); scan(); time.sleep(4); q('zweite Bibliothek dazu')
+lib('Mehr2',None) if False else None
