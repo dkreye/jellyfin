@@ -17,7 +17,7 @@ jobs:
           PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; ORIG=jellyfin/jellyfin:12.4
           docker pull -q $PLUS; docker pull -q $ORIG
           sudo mkdir -p /b/media /b/config /b/cache; sudo chown -R $USER /b
-          python3 bench/gen.py /b/media
+          sudo python3 bench/gen.py /b/media
           docker network create --internal inner
           start() { docker rm -f jf >/dev/null 2>&1 || true; docker run -d --name jf --network inner $3 -v /b/$2:/config -v /b/cache:/cache -v /b/media:/media:ro $1 >/dev/null; IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf); }
           start $PLUS config ""
