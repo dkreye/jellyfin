@@ -59,7 +59,7 @@ def img(p,src): shutil.copy('/b/media/'+src,p)
 os.makedirs('/b/media/Heim/Album',exist_ok=True)
 for p in ('Heim/Album/IMG1.jpg','Heim/Album/IMG2.jpg','Heim/flach.jpg','Heim/flach-2.jpg','Heim/lose.jpg','Heim/Urlaub/bild.jpg','Heim/Urlaub/poster.jpg'): img('/b/media/'+p,'rot.jpg')
 os.makedirs('/b/media/Heim/Einzel/extras',exist_ok=True); os.link('/b/media/src.mkv','/b/media/Heim/Einzel/extras/Aufbau.mkv')
-os.link('/b/media/src.mkv','/b/media/Heim/Einzel/datei-behindthescenes.mkv')
+os.makedirs('/b/media/Heim/Suffix',exist_ok=True); os.link('/b/media/src.mkv','/b/media/Heim/Suffix/film.mkv'); os.link('/b/media/src.mkv','/b/media/Heim/Suffix/film-behindthescenes.mkv')
 off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','BoxSet')]
 for n in ('Filme','Zwei'): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'movies','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
 scan(); time.sleep(5)
@@ -79,6 +79,7 @@ box('ohne Dateien'); scan(); time.sleep(4); box('mit rot');
 img(A+'/background.jpg','blau.jpg'); os.utime(A+'/background.jpg',(time.time()+200,)*2); scan(); time.sleep(4); box('Hintergrund getauscht')
 scan(); time.sleep(3); box('nochmal gescannt')
 os.remove(A+'/background.jpg'); scan(); time.sleep(4); box('Hintergrund geloescht')
+os.remove(A+'/poster.jpg'); scan(); time.sleep(4); box('Poster geloescht')
 for v in req('GET','/Library/VirtualFolders'): req('DELETE','/Library/VirtualFolders',{'name':v['Name'],'refreshLibrary':'false'})
 for photos in (True,False):
     n='Heim%s'%photos
