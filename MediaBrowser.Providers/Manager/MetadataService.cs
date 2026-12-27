@@ -800,8 +800,9 @@ namespace MediaBrowser.Providers.Manager
 
             var foundImageTypes = new List<ImageType>();
 
-            // Do not execute local providers if we are identifying or replacing with local metadata saving enabled
-            if (options.SearchResult is null && !(isSavingMetadata && options.ReplaceAllMetadata))
+            // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
+            // local metadata saving enabled: the files may be maintained by hand and then win over online data.
+            if (options.SearchResult is null)
             {
                 foreach (var provider in providers.OfType<ILocalMetadataProvider<TItemType>>())
                 {

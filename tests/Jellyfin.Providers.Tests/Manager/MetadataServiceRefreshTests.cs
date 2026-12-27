@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Providers.Manager;
@@ -115,6 +116,46 @@ namespace Jellyfin.Providers.Tests.Manager
 
             // No remote provider answered, so erasing the overview would lose it for good.
             Assert.Equal("existing overview", item.Overview);
+        }
+
+        [Fact]
+        public async Task RefreshWithProviders_ReplaceAllMetadataWhileSaving_LocalMetadataWins()
+        {
+            var item = new Movie { Name = "Test Movie", Overview = "old overview" };
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie>
+                {
+                    HasMetadata = true,
+                    Item = new Movie { Overview = "nfo overview", Ratings = [new ItemRating { Source = ItemRating.NfoSource, Value = 10 }] }
+                });
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie>
+                {
+                    HasMetadata = true,
+                    Item = new Movie { Overview = "online overview", Tagline = "online tagline" }
+                });
+
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    RemoveOldMetadata = true
+                },
+                [local.Object, remote.Object],
+                isSavingMetadata: true).ConfigureAwait(true);
+
+            Assert.Equal("nfo overview", item.Overview);
+            Assert.Equal("online tagline", item.Tagline);
+            Assert.Equal(10, Assert.Single(item.Ratings).Value);
         }
 
         [Fact]
@@ -485,8 +526,9 @@ namespace Jellyfin.Providers.Tests.Manager
                 MetadataResult<Movie> metadata,
                 MovieInfo id,
                 MetadataRefreshOptions options,
-                ICollection<IMetadataProvider> providers)
-                => RefreshWithProviders(metadata, id, options, providers, ImageProvider, false, CancellationToken.None);
+                ICollection<IMetadataProvider> providers,
+                bool isSavingMetadata = false)
+                => RefreshWithProviders(metadata, id, options, providers, ImageProvider, isSavingMetadata, CancellationToken.None);
         }
 
         private sealed class TestItemMetadataService : MetadataService<TestItem, ItemLookupInfo>

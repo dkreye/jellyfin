@@ -818,6 +818,12 @@ namespace MediaBrowser.Providers.Manager
 
                     try
                     {
+                        // Not a save, so DateLastSaved must not hide a later change of the file
+                        if (fileSaver.HasFileToKeep(item))
+                        {
+                            continue;
+                        }
+
                         path = fileSaver.GetSavePath(item);
                     }
                     catch (Exception ex)

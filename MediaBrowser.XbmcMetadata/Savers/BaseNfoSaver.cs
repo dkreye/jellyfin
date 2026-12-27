@@ -20,6 +20,7 @@ using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.XbmcMetadata.Configuration;
@@ -155,6 +156,19 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public string GetSavePath(BaseItem item)
             => GetLocalSavePath(item);
+
+        /// <inheritdoc />
+        /// <remarks>Unlike upstream an existing NFO is never written again, it may be maintained by hand.</remarks>
+        public bool HasFileToKeep(BaseItem item)
+            => GetReadPaths(item).Any(File.Exists);
+
+        /// <summary>
+        /// Gets all paths the NFO of an item is read from.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>The paths.</returns>
+        protected virtual IEnumerable<string> GetReadPaths(BaseItem item)
+            => [GetSavePath(item)];
 
         /// <summary>
         /// Gets the save path.
@@ -785,6 +799,13 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 AddImages(item, writer, libraryManager);
             }
 
+            var nfoRating = item.Ratings?.FirstOrDefault(i => i.Source == ItemRating.NfoSource);
+            if (nfoRating is not null)
+            {
+                // Read from this file, so it stays in it
+                writer.WriteElementString("userrating", nfoRating.Value.ToString(CultureInfo.InvariantCulture));
+            }
+
             AddUserData(item, writer, userManager, userDataRepo, options);
 
             if (item is not MusicAlbum && item is not MusicArtist)
@@ -886,7 +907,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 "isuserfavorite",
                 userdata.IsFavorite.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
 
-                if (userdata.Rating.HasValue)
+                if (userdata.Rating.HasValue && item.Ratings?.Any(i => i.Source == ItemRating.NfoSource) != true)
                 {
                     writer.WriteElementString(
                         "userrating",
