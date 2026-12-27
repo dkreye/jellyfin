@@ -801,7 +801,7 @@ namespace MediaBrowser.Providers.Manager
 
             var foundImageTypes = new List<ImageType>();
 
-            IReadOnlyCollection<string>? localTags = null;
+            IReadOnlyCollection<string> localTags = null;
 
             // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
             // local metadata saving enabled: the files may be maintained by hand and then win over online data.

@@ -159,4 +159,9 @@ public enum ItemSortBy
     /// The user's own rating.
     /// </summary>
     UserRating = 30,
+
+    /// <summary>
+    /// The "userrating" of the NFO, the same for every user.
+    /// </summary>
+    NfoRating = 31,
 }
