@@ -19,7 +19,7 @@ jobs:
           sudo mkdir -p /b/media /b/config /b/cache; sudo chown -R $USER /b
           sudo python3 bench/genhome.py /b/media 1; sudo chmod -R a+rwX /b/media
           docker network create --internal inner
-          docker run -d --name jf --network inner -v /b/config:/config -v /b/cache:/cache -v /b/media:/media $PLUS >/dev/null
+          docker run -d --name jf -e JELLYFIN_COLLECTIONS_PATH=/media/assets --network inner -v /b/config:/config -v /b/cache:/cache -v /b/media:/media $PLUS >/dev/null
           IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf)
           sudo python3 bench/home.py http://$IP:8096 setup
           docker logs jf 2>&1 | grep -E "ERR" | cut -c1-250 | head -10 || true

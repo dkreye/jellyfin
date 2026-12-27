@@ -52,11 +52,43 @@ print('Reader',av.get('MetadataReaders'),'Saver',av.get('MetadataSavers'))
 os.makedirs('/b/media/Filme',exist_ok=True); os.makedirs('/b/media/Zwei',exist_ok=True)
 for lib,n,st in (('Filme','A','Bond Reihe'),('Filme','B','Bond Reihe'),('Zwei','C','Zwei Reihe'),('Zwei','D','Zwei Reihe')):
     d='/b/media/%s/%s'%(lib,n); os.makedirs(d,exist_ok=True); os.link('/b/media/src.mkv',d+'/%s.mkv'%n); open(d+'/%s.nfo'%n,'w').write('<movie><title>%s</title><set><name>%s</name></set></movie>'%(n,st))
+
+A='/b/media/assets/bond reihe'; os.makedirs(A,exist_ok=True)
+import shutil
+def img(p,src): shutil.copy('/b/media/'+src,p)
+os.makedirs('/b/media/Heim/Album',exist_ok=True)
+for p in ('Heim/Album/IMG1.jpg','Heim/Album/IMG2.jpg','Heim/flach.jpg','Heim/flach-2.jpg','Heim/lose.jpg','Heim/Urlaub/bild.jpg','Heim/Urlaub/poster.jpg'): img('/b/media/'+p,'rot.jpg')
+os.makedirs('/b/media/Heim/Einzel/extras',exist_ok=True); os.link('/b/media/src.mkv','/b/media/Heim/Einzel/extras/Aufbau.mkv')
+os.link('/b/media/src.mkv','/b/media/Heim/Einzel/datei-behindthescenes.mkv')
 off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','BoxSet')]
 for n in ('Filme','Zwei'): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'movies','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
 scan(); time.sleep(5)
-views={v['Name']:v['Id'] for v in req('GET','/Users/%s/Views'%uid)['Items']}; print('=====',list(views))
-for lib in ('Filme','Zwei'):
-    for term in ('Bond','reihe','Zwei','xyz'):
-        for t in ('Movie','BoxSet'):
-            print('=====',lib,term,t,[x['Name'] for x in req('GET','/Items',{'userId':uid,'SearchTerm':term,'Recursive':'true','Limit':'100','IncludeItemTypes':t,'ParentId':views[lib],'EnableTotalRecordCount':'false'})['Items']])
+
+img(A+'/poster.jpg','rot.jpg'); img(A+'/background.jpg','rot.jpg')
+import hashlib,struct
+def box(when):
+    print('=====',when)
+    for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']:
+        r=[]
+        for t in ('Primary','Backdrop/0'):
+            try: r.append((t,len(req('GET','/Items/%s/Images/%s'%(x['Id'],t)))))
+            except Exception as e: r.append((t,str(e)[:20]))
+        print('=====  ',x['Name'],'Backdrops',len(x.get('BackdropImageTags') or []),r)
+    print('=====   Original noch da',sorted(os.listdir(A)))
+box('ohne Dateien'); scan(); time.sleep(4); box('mit rot'); 
+img(A+'/background.jpg','blau.jpg'); os.utime(A+'/background.jpg',(time.time()+200,)*2); scan(); time.sleep(4); box('Hintergrund getauscht')
+scan(); time.sleep(3); box('nochmal gescannt')
+os.remove(A+'/background.jpg'); scan(); time.sleep(4); box('Hintergrund geloescht')
+for v in req('GET','/Library/VirtualFolders'): req('DELETE','/Library/VirtualFolders',{'name':v['Name'],'refreshLibrary':'false'})
+for photos in (True,False):
+    n='Heim%s'%photos
+    req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'homevideos','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'EnablePhotos':photos,'PathInfos':[{'Path':'/media/Heim'}],'EnableRealtimeMonitor':False}})
+    scan(); time.sleep(4); print('===== Fotos aktiv',photos)
+    v=[x for x in req('GET','/Users/%s/Views'%uid)['Items'] if x['Name']==n][0]
+    def tree(pid,ind):
+        for x in req('GET','/Items',{'userId':uid,'ParentId':pid,'Fields':'Path','SortBy':'SortName'})['Items']:
+            e=len(req('GET','/Items/%s/SpecialFeatures'%x['Id'],{'userId':uid})) if x['Type']=='Video' else ''
+            print('=====  ',ind,x['Type'],os.path.basename(x['Path']),'Extras %s'%e if e!='' else '','Bild' if x.get('ImageTags',{}).get('Primary') else 'kein Bild')
+            if x.get('IsFolder'): tree(x['Id'],ind+'   ')
+    tree(v['Id'],'')
+    req('DELETE','/Library/VirtualFolders',{'name':n,'refreshLibrary':'false'})
