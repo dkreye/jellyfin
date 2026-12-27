@@ -14,11 +14,11 @@ def movie(lib,i,sets,edition=''):
     d='%s/%s/%s/%s'%(root,lib,'ABCDEFGHIJ'[i%10],n)
     put(d,n,'<movie><title>%s</title><year>%d</year><plot>%s</plot><uniqueid type="imdb">tt%07d</uniqueid>%s%s%s<dateadded>20%02d-01-01 10:00:00</dateadded></movie>'%(t,y,'Lorem ipsum '*30,i+1,''.join('<genre>%s</genre>'%g for g in random.sample(genres,3)),''.join('<set>%s</set>'%s for s in sets),actors(25),10+i%16))
     os.link(root+'/p.jpg',d+'/poster.jpg')
-sets=['Sammlung %03d'%i for i in range(400)]
-for i in range(4000): movie('Filme',i,random.sample(sets,random.choice([0,0,1,2])))
-for i in range(600): movie('Kurzfilme',10000+i,random.sample(sets,random.choice([0,0,1])))
-for i in range(400): movie('Fan-Edits',i,random.sample(sets,1),'Fan %d'%i)
-for s in range(300):
+sets=['Sammlung %03d'%i for i in range(80)]
+for i in range(800): movie('Filme',i,random.sample(sets,random.choice([0,0,1,2])))
+for i in range(200): movie('Kurzfilme',10000+i,random.sample(sets,random.choice([0,0,1])))
+for i in range(150): movie('Fan-Edits',i,random.sample(sets,1),'Fan %d'%i)
+for s in range(20):
     t='Serie %03d'%s; d='%s/Serien/%s'%(root,t); os.makedirs(d)
     open(d+'/tvshow.nfo','w').write('<tvshow><title>%s</title><plot>x</plot><uniqueid type="tvdb">%d</uniqueid>%s</tvshow>'%(t,s+1000,actors(15)))
     os.link(root+'/p.jpg',d+'/poster.jpg')

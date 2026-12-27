@@ -84,30 +84,20 @@ T={'Filme Seite 1':lst('Filme','Movie'),'Filme Seite Mitte':lst('Filme','Movie',
 'Sammlung Inhalt':('GET','/Items',{'userId':uid,'ParentId':box[0]['Id'],'Fields':BF,'StartIndex':0,'Limit':200,**IMG}),
 'Views':('GET','/UserViews',{'userId':uid}),
 }
-def timed(r):
-    t=time.perf_counter()
-    try: req(*r)
-    except Exception as e: return float('nan')
-    return (time.perf_counter()-t)*1000
-for n,r in T.items():
-    x=[timed(r) for _ in range(6)]
-    print('%-28s erste %7.0f  danach %7.0f ms'%(n,x[0],statistics.median(x[1:])),flush=True)
-def rows(m,c):
-    mem=[req('GET','/Items',{'userId':uid,'ParentId':b['Id'],'Fields':BF,'StartIndex':0,'Limit':200,**IMG})['Items'] for b in c]
-    ids=','.join({i['Id']:1 for l in mem for i in l}); 
-    with cf.ThreadPoolExecutor(12) as p: list(p.map(lambda v:req('GET','/Items',{'userId':uid,'ParentId':v,'Recursive':'true','Ids':ids,'EnableImages':'false','EnableUserData':'false','EnableTotalRecordCount':'false'}),views.values()))
-det=[T[k] for k in ('Detail Film','Aehnliche','Titelmelodie','Editionen','Item-Sammlungen')]
-def page(extra):
-    t=time.perf_counter()
-    with cf.ThreadPoolExecutor(12) as p:
-        f=[p.submit(timed,r) for r in det]
-        if extra and inset: f.append(p.submit(rows,*inset[0]))
-        [x.result() for x in f]
-    return (time.perf_counter()-t)*1000
-print('Detailseite ohne Sammlungsreihen %.0f ms'%statistics.median(page(False) for _ in range(5)))
-print('Detailseite mit Sammlungsreihen %.0f ms'%statistics.median(page(True) for _ in range(5)))
-def par():
-    t=time.perf_counter()
-    with cf.ThreadPoolExecutor(12) as p: list(p.map(timed,[lst('Filme','Movie',72*i) for i in range(6)]))
-    return (time.perf_counter()-t)*1000
-print('6 Filmseiten gleichzeitig %.0f ms'%statistics.median(par() for _ in range(4)))
+def check(m):
+    t=time.perf_counter(); d=req('GET','/Items/%s/Collections/Items'%m['Id'],{'userId':uid,'Fields':HF,**IMG}); ms=(time.perf_counter()-t)*1000
+    c=req('GET','/Items/%s/Collections'%m['Id'],{'userId':uid})['Items']
+    assert {x['Id']:x['Name'] for x in c}=={x['Id']:x['Name'] for x in d['Collections']},(c,d['Collections'])
+    allids=[]
+    for g in d['Collections']:
+        ids=[x['Id'] for x in req('GET','/Items',{'userId':uid,'ParentId':g['Id'],'Limit':500})['Items']]
+        assert ids==g['ItemIds'],(ids,g['ItemIds']); allids+=ids
+    assert set(allids)=={x['Id'] for x in d['Items']} and len(d['Items'])==len(set(allids))
+    libs={g['Id']:set(g['ItemIds']) for g in d['Libraries']}
+    for n,v in views.items():
+        if n not in ('Filme','Kurzfilme','Fan-Edits','Serien'): continue
+        ids={x['Id'] for x in req('GET','/Items',{'userId':uid,'ParentId':v,'Recursive':'true','Ids':','.join(set(allids))})['Items']} if allids else set()
+        assert ids==libs.get(v,set()),(n,len(ids),len(libs.get(v,())))
+    return ms,len(c),len(set(allids))
+r=[check(m) for m in mv[:40]]
+print('GLEICH',len(r),'Filme;', 'ms',[round(x[0]) for x in r][:12],'Sammlungen',[x[1] for x in r][:12],'Titel',[x[2] for x in r][:12]); print(list(req('GET','/Items/%s/Collections/Items'%M['Id'],{'userId':uid})))

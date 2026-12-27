@@ -23,8 +23,8 @@ jobs:
           start $PLUS config ""
           python3 bench/bench.py http://$IP:8096 setup
           docker stop -t 60 jf >/dev/null; sudo cp -a /b/config /b/config2
-          for v in PLUS ORIG; do
+          for v in PLUS; do
             [ $v = PLUS ] && start $PLUS config "--cpus 1" || start $ORIG config2 "--cpus 1"
-            echo "===== $v"; python3 bench/bench.py http://$IP:8096 run || docker logs jf | tail -50
+            echo "===== $v"; python3 bench/bench.py http://$IP:8096 run || { docker logs jf | tail -50; exit 1; }
           done
           ls -la /b/config/data/*.db
