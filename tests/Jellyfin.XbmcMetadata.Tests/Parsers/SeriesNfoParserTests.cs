@@ -44,6 +44,7 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
 
             Assert.Equal(["Star Trek", "Weltraum"], result.Item.CollectionNames);
             Assert.Equal("Raumschiff Enterprise", result.Item.Name);
+            Assert.Equal("Remastered", result.Item.Edition);
         }
 
         [Fact]

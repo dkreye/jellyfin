@@ -93,6 +93,15 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                         break;
                     }
 
+                case "edition":
+                    var edition = reader.ReadNormalizedString();
+                    if (!string.IsNullOrEmpty(edition))
+                    {
+                        item.Edition = edition;
+                    }
+
+                    break;
+
                 case "set":
                     ParseSet(reader, (name, id) => IHasNfoCollections.Add(item, name, id));
                     break;

@@ -74,6 +74,20 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
     }
 
     /// <inheritdoc />
+    protected override ItemUpdateType BeforeSaveInternal(Series item, bool isFullRefresh, ItemUpdateType updateType)
+    {
+        // Covers series without any metadata provider result. Comes first, as the presentation unique key depends on it
+        var editionUpdateType = ItemUpdateType.None;
+        if (string.IsNullOrEmpty(item.Edition) && item.GetEditionFromPath() is { } edition)
+        {
+            item.Edition = edition;
+            editionUpdateType = ItemUpdateType.MetadataImport;
+        }
+
+        return base.BeforeSaveInternal(item, isFullRefresh, updateType) | editionUpdateType;
+    }
+
+    /// <inheritdoc />
     protected override async Task AfterMetadataRefresh(Series item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
     {
         await base.AfterMetadataRefresh(item, refreshOptions, cancellationToken).ConfigureAwait(false);
@@ -120,6 +134,12 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
                 && !string.Equals(hasSeries.SeriesPresentationUniqueKey, seriesKey, StringComparison.Ordinal))
             {
                 hasSeries.SeriesPresentationUniqueKey = seriesKey;
+                if (child is Season { IndexNumber: not null })
+                {
+                    // Derived from the key of the series
+                    child.PresentationUniqueKey = child.CreatePresentationUniqueKey();
+                }
+
                 updateType |= ItemUpdateType.MetadataImport;
             }
 
@@ -166,6 +186,12 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
         if (replaceData || targetItem.AirDays is null || targetItem.AirDays.Length == 0)
         {
             targetItem.AirDays = sourceItem.AirDays;
+        }
+
+        // The NFO wins, the {edition-X} tag in the path is the fallback
+        if (replaceData || string.IsNullOrEmpty(targetItem.Edition))
+        {
+            targetItem.Edition = string.IsNullOrEmpty(sourceItem.Edition) ? targetItem.GetEditionFromPath() : sourceItem.Edition;
         }
 
         // Only an NFO names collections, so when merging into the stored item its names win over the stored ones

@@ -228,7 +228,7 @@ public static class BoxSetCover
     public static IEnumerable<BaseItem> Order(IEnumerable<BaseItem> children)
         => children
             .OrderBy(i => i.PremiereDate ?? (i.ProductionYear is > 0 and < 9999 ? new DateTime(i.ProductionYear.Value, 1, 1, 0, 0, 0, DateTimeKind.Utc) : DateTime.MaxValue))
-            .ThenBy(i => !string.IsNullOrEmpty((i as Movie)?.Edition))
+            .ThenBy(i => !string.IsNullOrEmpty((i as IHasEdition)?.Edition))
             .ThenBy(i => i.Name, StringComparer.Ordinal)
             .ThenBy(i => i.Id);
 

@@ -29,7 +29,7 @@ namespace MediaBrowser.Model.Dto
         public string OriginalTitle { get; set; }
 
         /// <summary>
-        /// Gets or sets the edition of a movie, e.g. "Director's Cut".
+        /// Gets or sets the edition of a movie or series, e.g. "Director's Cut".
         /// </summary>
         /// <value>The edition.</value>
         public string Edition { get; set; }

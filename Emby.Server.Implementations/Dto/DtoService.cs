@@ -1406,9 +1406,9 @@ namespace Emby.Server.Implementations.Dto
                     .ToArray();
             }
 
-            if (item is Movie movie)
+            if (item is IHasEdition hasEdition)
             {
-                dto.Edition = movie.Edition;
+                dto.Edition = hasEdition.Edition;
             }
 
             // Add video info
