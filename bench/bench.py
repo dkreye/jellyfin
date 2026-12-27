@@ -51,7 +51,7 @@ DET='Overview,Genres,People,Studios,ProductionLocations,Tags,Taglines,DateCreate
 def lst(lib,typ,start=0,n=72,**k):
     q={'userId':uid,'ParentId':views[lib],'Recursive':'true','StartIndex':start,'Limit':n,'EnableTotalRecordCount':'true','IncludeItemTypes':typ,'Fields':BF,'SortBy':'SortName','SortOrder':'Ascending',**IMG}; q.update(k); return ('GET','/Items',q)
 def hub(p,**k): return ('GET',p,{'userId':uid,'Fields':HF,'Limit':20,**IMG,**k})
-box=req(*lst('Filme','BoxSet'))['Items']; mv=req(*lst('Filme','Movie',2000))['Items']; sr=req(*lst('Serien','Series'))['Items']
+box=req(*lst('Filme','BoxSet'))['Items']; mv=req(*lst('Filme','Movie',100))['Items']; sr=req(*lst('Serien','Series'))['Items']
 mv=[m for m in mv if m['Type']=='Movie']
 inset=[]
 for m in mv:
