@@ -1036,5 +1036,70 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                 _ => ImageType.Primary,
             };
         }
+
+        /// <summary>
+        /// Reads a set element, either with the name as text or as an element of its own.
+        /// </summary>
+        /// <param name="reader">The reader, at the element.</param>
+        /// <param name="addCollection">Takes the name and the TMDb id of the collection.</param>
+        protected void ParseSet(XmlReader reader, Action<string, string?> addCollection)
+        {
+            var tmdbId = reader.GetAttribute("tmdbcolid");
+            var xml = reader.ReadInnerXml();
+            if (!string.IsNullOrWhiteSpace(xml))
+            {
+                try
+                {
+                    ParseSetXml(xml, tmdbId, GetXmlReaderSettings(), addCollection);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogError(ex, "Error parsing set node");
+                }
+            }
+        }
+
+        private static void ParseSetXml(string xml, string? tmdbId, XmlReaderSettings settings, Action<string, string?> addCollection)
+        {
+            // These are not going to be valid xml so no sense in causing the provider to fail and spamming the log with exceptions
+            try
+            {
+                using (var stringReader = new StringReader("<set>" + xml + "</set>"))
+                using (var reader = XmlReader.Create(stringReader, settings))
+                {
+                    reader.MoveToContent();
+                    reader.Read();
+
+                    // Loop through each element
+                    while (!reader.EOF && reader.ReadState == ReadState.Interactive)
+                    {
+                        if (reader.NodeType == XmlNodeType.Text && reader.Depth == 1)
+                        {
+                            addCollection(reader.Value, tmdbId);
+                            break;
+                        }
+                        else if (reader.NodeType == XmlNodeType.Element)
+                        {
+                            switch (reader.Name)
+                            {
+                                case "name":
+                                    addCollection(reader.ReadElementContentAsString(), tmdbId);
+                                    break;
+                                default:
+                                    reader.Skip();
+                                    break;
+                            }
+                        }
+                        else
+                        {
+                            reader.Read();
+                        }
+                    }
+                }
+            }
+            catch (XmlException)
+            {
+            }
+        }
     }
 }

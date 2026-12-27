@@ -20,7 +20,7 @@ namespace MediaBrowser.Controller.Entities.Movies
     /// <summary>
     /// Class Movie.
     /// </summary>
-    public partial class Movie : Video, IHasSpecialFeatures, IHasTrailers, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping
+    public partial class Movie : Video, IHasSpecialFeatures, IHasTrailers, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping, IHasNfoCollections
     {
         /// <inheritdoc />
         [JsonIgnore]
@@ -44,6 +44,82 @@ namespace MediaBrowser.Controller.Entities.Movies
         {
             get => TmdbCollectionName;
             set => TmdbCollectionName = value;
+        }
+
+        /// <summary>
+        /// Gets or sets all collections named in the NFO. Empty when the only source is <see cref="CollectionName"/>.
+        /// </summary>
+        /// <value>The names of the collections.</value>
+        public string[] CollectionNames { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets the TMDb ids the NFO gives for <see cref="CollectionNames"/>. Null when the NFO was last read by a former version.
+        /// </summary>
+        /// <value>The TMDb ids by name of the collection.</value>
+        public Dictionary<string, string> CollectionTmdbIds { get; set; }
+
+        /// <summary>
+        /// Adds a collection named in the NFO.
+        /// </summary>
+        /// <param name="name">The name of the collection.</param>
+        /// <param name="tmdbId">The TMDb id of the collection, if known.</param>
+        public void AddCollectionName(string name, string tmdbId = null)
+        {
+            IHasNfoCollections.Add(this, name, tmdbId);
+            if (CollectionNames.Length > 0)
+            {
+                CollectionName = CollectionNames[0];
+            }
+        }
+
+        /// <summary>
+        /// Gets the names of all collections the movie belongs to: those of the NFO, else the one of TMDb.
+        /// </summary>
+        /// <returns>The names of the collections.</returns>
+        public IReadOnlyList<string> GetCollectionNames()
+        {
+            if (CollectionNames is { Length: > 0 })
+            {
+                return CollectionNames;
+            }
+
+            return string.IsNullOrEmpty(CollectionName) ? [] : [CollectionName];
+        }
+
+        /// <summary>
+        /// Gets the collections to write to the NFO, where they count as named by hand from then on.
+        /// </summary>
+        /// <param name="includeOnline">Whether to write the collection of TMDb if the NFO names none.</param>
+        /// <returns>The names of the collections with their TMDb id, null where unknown.</returns>
+        public IReadOnlyList<(string Name, string TmdbId)> GetCollectionsForNfo(bool includeOnline)
+        {
+            if (CollectionNames is { Length: > 0 })
+            {
+                return IHasNfoCollections.Get(this);
+            }
+
+            return includeOnline && !string.IsNullOrEmpty(CollectionName)
+                ? [(CollectionName, this.GetProviderId(MetadataProvider.TmdbCollection))]
+                : [];
+        }
+
+        /// <summary>
+        /// Takes over the collections of another copy of the movie. Those of one source are never mixed with those of another.
+        /// </summary>
+        /// <param name="source">The copy to read from.</param>
+        /// <param name="replace">Whether to replace existing collections.</param>
+        /// <param name="preferNfo">Whether collections named in an NFO replace existing ones.</param>
+        public void MergeCollections(Movie source, bool replace, bool preferNfo)
+        {
+            var names = source.CollectionNames ?? [];
+            if (replace
+                || string.IsNullOrEmpty(CollectionName)
+                || (preferNfo && names.Length > 0))
+            {
+                CollectionName = source.CollectionName;
+                CollectionNames = names;
+                CollectionTmdbIds = source.CollectionTmdbIds;
+            }
         }
 
         /// <summary>

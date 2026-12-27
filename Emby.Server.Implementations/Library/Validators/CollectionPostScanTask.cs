@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,6 +10,9 @@ using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Entities;
+using MediaBrowser.Model.IO;
 using Microsoft.Extensions.Logging;
 
 namespace Emby.Server.Implementations.Library.Validators;
@@ -20,6 +24,8 @@ public class CollectionPostScanTask : ILibraryPostScanTask
 {
     private readonly ILibraryManager _libraryManager;
     private readonly ICollectionManager _collectionManager;
+    private readonly IProviderManager _providerManager;
+    private readonly IFileSystem _fileSystem;
     private readonly ILogger<CollectionPostScanTask> _logger;
 
     /// <summary>
@@ -27,14 +33,20 @@ public class CollectionPostScanTask : ILibraryPostScanTask
     /// </summary>
     /// <param name="libraryManager">The library manager.</param>
     /// <param name="collectionManager">The collection manager.</param>
+    /// <param name="providerManager">The provider manager.</param>
+    /// <param name="fileSystem">The file system.</param>
     /// <param name="logger">The logger.</param>
     public CollectionPostScanTask(
         ILibraryManager libraryManager,
         ICollectionManager collectionManager,
+        IProviderManager providerManager,
+        IFileSystem fileSystem,
         ILogger<CollectionPostScanTask> logger)
     {
         _libraryManager = libraryManager;
         _collectionManager = collectionManager;
+        _providerManager = providerManager;
+        _fileSystem = fileSystem;
         _logger = logger;
     }
 
@@ -46,58 +58,19 @@ public class CollectionPostScanTask : ILibraryPostScanTask
     /// <returns>Task.</returns>
     public async Task Run(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var collectionNameMoviesMap = new Dictionary<string, HashSet<Guid>>();
+        var collectionSources = new Dictionary<string, CollectionSource>();
 
         foreach (var library in _libraryManager.RootFolder.Children)
         {
-            if (!_libraryManager.GetLibraryOptions(library).AutomaticallyAddToCollection)
-            {
-                continue;
-            }
+            // Unlike upstream the option only is about the collections of TMDb, those named in an NFO are always made
+            var includeOnline = _libraryManager.GetLibraryOptions(library).AutomaticallyAddToCollection;
 
-            var startIndex = 0;
-            var pagesize = 1000;
-
-            while (true)
-            {
-                var movies = _libraryManager.GetItemList(new InternalItemsQuery
-                {
-                    MediaTypes = [MediaType.Video],
-                    IncludeItemTypes = [BaseItemKind.Movie],
-                    IsVirtualItem = false,
-                    OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
-                    Parent = library,
-                    StartIndex = startIndex,
-                    Limit = pagesize,
-                    Recursive = true
-                });
-
-                foreach (var m in movies)
-                {
-                    if (m is Movie movie && !string.IsNullOrEmpty(movie.CollectionName) && !movie.PrimaryVersionId.HasValue)
-                    {
-                        if (collectionNameMoviesMap.TryGetValue(movie.CollectionName, out var movieList))
-                        {
-                            movieList.Add(movie.Id);
-                        }
-                        else
-                        {
-                            collectionNameMoviesMap[movie.CollectionName] = new HashSet<Guid> { movie.Id };
-                        }
-                    }
-                }
-
-                if (movies.Count < pagesize)
-                {
-                    break;
-                }
-
-                startIndex += pagesize;
-            }
+            AddItems(library, BaseItemKind.Movie, includeOnline, collectionSources);
+            AddItems(library, BaseItemKind.Series, false, collectionSources);
         }
 
         var numComplete = 0;
-        var count = collectionNameMoviesMap.Count;
+        var count = collectionSources.Count;
 
         if (count == 0)
         {
@@ -112,27 +85,32 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             Recursive = true
         });
 
-        foreach (var (collectionName, movieIds) in collectionNameMoviesMap)
+        foreach (var (collectionName, source) in collectionSources)
         {
+            var itemIds = source.ItemIds;
             try
             {
-                var boxSet = boxSets.FirstOrDefault(b => b?.Name == collectionName) as BoxSet;
+                var boxSet = (boxSets.FirstOrDefault(b => b?.Name == collectionName)
+                    ?? boxSets.FirstOrDefault(b => IsFolderOf(b, collectionName))) as BoxSet;
                 if (boxSet is null)
                 {
-                    // won't automatically create collection if only one movie in it
-                    if (movieIds.Count >= 2)
+                    // won't automatically create collection if only one item in it, unless its NFO asks for it
+                    if (itemIds.Count >= 2 || source.IsNamedByNfo)
                     {
-                        boxSet = await _collectionManager.CreateCollectionAsync(new CollectionCreationOptions
+                        var options = new CollectionCreationOptions
                         {
                             Name = collectionName,
-                        }).ConfigureAwait(false);
+                        };
+                        options.TrySetProviderId(MetadataProvider.Tmdb, source.TmdbId);
+                        boxSet = await _collectionManager.CreateCollectionAsync(options).ConfigureAwait(false);
 
-                        await _collectionManager.AddToCollectionAsync(boxSet.Id, movieIds).ConfigureAwait(false);
+                        await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
                     }
                 }
                 else
                 {
-                    await _collectionManager.AddToCollectionAsync(boxSet.Id, movieIds).ConfigureAwait(false);
+                    await UpdateNameAndTmdbIdAsync(boxSet.Id, collectionName, source, cancellationToken).ConfigureAwait(false);
+                    await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
                 }
 
                 numComplete++;
@@ -144,10 +122,105 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error refreshing {CollectionName} with {@MovieIds}", collectionName, movieIds);
+                _logger.LogError(ex, "Error refreshing {CollectionName} with {@ItemIds}", collectionName, itemIds);
             }
         }
 
         progress.Report(100);
+    }
+
+    private void AddItems(BaseItem library, BaseItemKind kind, bool includeOnline, Dictionary<string, CollectionSource> sources)
+    {
+        var startIndex = 0;
+        var pagesize = 1000;
+
+        while (true)
+        {
+            var items = _libraryManager.GetItemList(new InternalItemsQuery
+            {
+                IncludeItemTypes = [kind],
+                IsVirtualItem = false,
+                OrderBy = [(ItemSortBy.SortName, SortOrder.Ascending)],
+                Parent = library,
+                StartIndex = startIndex,
+                Limit = pagesize,
+                Recursive = true
+            });
+
+            foreach (var item in items)
+            {
+                if (item is not Video { PrimaryVersionId: not null })
+                {
+                    CollectionSource.Add(sources, item, includeOnline);
+                }
+            }
+
+            if (items.Count < pagesize)
+            {
+                break;
+            }
+
+            startIndex += pagesize;
+        }
+    }
+
+    // Former versions let TMDb rename a collection, which then was not found by its name any more
+    private bool IsFolderOf(BaseItem? boxSet, string collectionName)
+        => string.Equals(Path.GetFileName(boxSet?.Path), _fileSystem.GetValidFilename(collectionName) + " [boxset]", StringComparison.Ordinal);
+
+    private async Task UpdateNameAndTmdbIdAsync(Guid id, string name, CollectionSource source, CancellationToken cancellationToken)
+    {
+        if (_libraryManager.GetItemById(id) is not BoxSet boxSet || boxSet.IsLocked)
+        {
+            return;
+        }
+
+        if (!string.Equals(boxSet.Name, name, StringComparison.Ordinal) && !boxSet.LockedFields.Contains(MetadataField.Name))
+        {
+            boxSet.Name = name;
+            await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+        }
+
+        var currentId = boxSet.GetProviderId(MetadataProvider.Tmdb);
+        var tmdbId = source.TmdbId;
+        if (string.Equals(currentId ?? string.Empty, tmdbId ?? string.Empty, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var hasOtherId = !string.IsNullOrEmpty(currentId);
+        if (hasOtherId && !source.IsAuthoritative)
+        {
+            return;
+        }
+
+        _logger.LogInformation("TMDb id of collection {Name} changes from {OldId} to {NewId}", boxSet.Name, currentId, tmdbId);
+        if (string.IsNullOrEmpty(tmdbId))
+        {
+            boxSet.RemoveProviderId(MetadataProvider.Tmdb);
+        }
+        else
+        {
+            boxSet.SetProviderId(MetadataProvider.Tmdb, tmdbId);
+        }
+
+        // Images and overview of the other id are those of another collection
+        if (hasOtherId)
+        {
+            boxSet.Overview = null;
+        }
+
+        await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+        _providerManager.QueueRefresh(
+            boxSet.Id,
+            new MetadataRefreshOptions(new DirectoryService(_fileSystem))
+            {
+                MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                ImageRefreshMode = MetadataRefreshMode.FullRefresh,
+                ReplaceAllImages = hasOtherId,
+                RemoveOldMetadata = hasOtherId,
+                ForceSave = true
+            },
+            RefreshPriority.High);
     }
 }

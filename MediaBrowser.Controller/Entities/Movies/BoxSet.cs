@@ -22,6 +22,8 @@ namespace MediaBrowser.Controller.Entities.Movies
     /// </summary>
     public class BoxSet : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<BoxSetInfo>
     {
+        private string _defaultSortName;
+
         public BoxSet()
         {
             DisplayOrder = "PremiereDate";
@@ -45,6 +47,21 @@ namespace MediaBrowser.Controller.Entities.Movies
         /// </summary>
         /// <value>The display order.</value>
         public string DisplayOrder { get; set; }
+
+        /// <summary>
+        /// Gets or sets the sort name used unless <see cref="BaseItem.ForcedSortName"/> is set: the one of the
+        /// hand-maintained folder of the collection, else the one of an item in it.
+        /// </summary>
+        /// <value>The default sort name.</value>
+        public string DefaultSortName
+        {
+            get => _defaultSortName;
+            set
+            {
+                _defaultSortName = value;
+                SortName = null;
+            }
+        }
 
         [JsonIgnore]
         private bool IsLegacyBoxSet
@@ -74,6 +91,12 @@ namespace MediaBrowser.Controller.Entities.Movies
         {
             return user.GetPreferenceValues<UnratedItem>(PreferenceKind.BlockUnratedItems).Contains(UnratedItem.Movie);
         }
+
+        /// <inheritdoc />
+        protected override string CreateSortName()
+            => string.IsNullOrEmpty(DefaultSortName)
+                ? base.CreateSortName()
+                : GetSortName(DefaultSortName, EnableAlphaNumericSorting, ConfigurationManager.Configuration);
 
         public override double GetDefaultPrimaryImageAspectRatio()
             => 2.0 / 3;

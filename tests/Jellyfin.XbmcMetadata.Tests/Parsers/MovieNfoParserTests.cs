@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Jellyfin.Data.Enums;
@@ -272,6 +273,20 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
             };
 
             Assert.Throws<ArgumentException>(() => _parser.Fetch(result, string.Empty, CancellationToken.None));
+        }
+
+        [Fact]
+        public void Fetch_SeveralSets_KeepsAll()
+        {
+            var result = new MetadataResult<Video>() { Item = new Movie() };
+
+            _parser.Fetch(result, "Test Data/Several sets.nfo", CancellationToken.None);
+            var item = (Movie)result.Item;
+
+            Assert.Equal(["Blade Runner", "Ridley Scott & Co.", "Dystopia"], item.CollectionNames);
+            Assert.Equal("Blade Runner", item.CollectionName);
+            Assert.Equal([new KeyValuePair<string, string>("Blade Runner", "422837")], item.CollectionTmdbIds);
+            Assert.Equal("422837", item.GetProviderId(MetadataProvider.TmdbCollection));
         }
 
         [Fact]

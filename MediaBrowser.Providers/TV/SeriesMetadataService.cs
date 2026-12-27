@@ -167,6 +167,14 @@ public class SeriesMetadataService : MetadataService<Series, SeriesInfo>
         {
             targetItem.AirDays = sourceItem.AirDays;
         }
+
+        // Only an NFO names collections, so when merging into the stored item its names win over the stored ones
+        var hasCollections = sourceItem.CollectionNames is { Length: > 0 };
+        if (replaceData || targetItem.CollectionNames is not { Length: > 0 } || (mergeMetadataSettings && hasCollections))
+        {
+            targetItem.CollectionNames = sourceItem.CollectionNames ?? [];
+            targetItem.CollectionTmdbIds = sourceItem.CollectionTmdbIds;
+        }
     }
 
     private void RemoveObsoleteSeasons(Series series)

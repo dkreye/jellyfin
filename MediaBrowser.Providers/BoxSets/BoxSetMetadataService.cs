@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.IO;
@@ -20,6 +25,8 @@ namespace MediaBrowser.Providers.BoxSets;
 /// </summary>
 public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
 {
+    private readonly IImageProcessor _imageProcessor;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="BoxSetMetadataService"/> class.
     /// </summary>
@@ -30,6 +37,7 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="externalDataManager">Instance of the <see cref="IExternalDataManager"/> interface.</param>
     /// <param name="itemRepository">Instance of the <see cref="IItemRepository"/> interface.</param>
+    /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
     public BoxSetMetadataService(
         IServerConfigurationManager serverConfigurationManager,
         ILogger<BoxSetMetadataService> logger,
@@ -37,9 +45,11 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
         IExternalDataManager externalDataManager,
-        IItemRepository itemRepository)
+        IItemRepository itemRepository,
+        IImageProcessor imageProcessor)
         : base(serverConfigurationManager, logger, providerManager, fileSystem, libraryManager, externalDataManager, itemRepository)
     {
+        _imageProcessor = imageProcessor;
     }
 
     /// <inheritdoc />
@@ -53,6 +63,119 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
 
     /// <inheritdoc />
     protected override bool EnableUpdatingPremiereDateFromChildren => true;
+
+    /// <inheritdoc />
+    public override async Task<ItemUpdateType> RefreshMetadata(BaseItem item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
+    {
+        var boxSet = (BoxSet)item;
+        var folder = boxSet.GetInternalMetadataPath();
+        var cover = boxSet.GetImageInfo(ImageType.Primary, 0);
+        var isOwn = BoxSetCover.IsOwn(cover, folder);
+        var isGenerated = BoxSetCover.IsGenerated(cover, folder);
+        var ownFolder = FindOwnFolder(boxSet);
+
+        var isRemoved = false;
+
+        // A generated cover must not keep the image providers from looking for a real one,
+        // and neither must the copy of a poster that is gone
+        if ((isGenerated && refreshOptions.ImageRefreshMode == MetadataRefreshMode.FullRefresh)
+            || (isOwn && BoxSetFolder.FindPoster(ownFolder) is null))
+        {
+            boxSet.RemoveImage(cover!);
+            isRemoved = true;
+        }
+
+        var ownBackground = boxSet.GetImages(ImageType.Backdrop).FirstOrDefault(i => BoxSetCover.IsOwn(i, folder));
+        if (ownBackground is not null && BoxSetFolder.FindBackground(ownFolder) is null)
+        {
+            boxSet.RemoveImage(ownBackground);
+            isRemoved = true;
+        }
+
+        var updateType = await base.RefreshMetadata(item, refreshOptions, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            // Without a replacement nothing else would save that the image is gone
+            var change = isRemoved ? ItemUpdateType.ImageUpdate : ItemUpdateType.None;
+            var children = new Lazy<IReadOnlyList<BaseItem>>(() => boxSet.GetLinkedChildren());
+
+            var ownPoster = BoxSetCover.CopyOwn(BoxSetFolder.FindPoster(ownFolder), folder);
+            if (ownPoster is null
+                ? BoxSetCover.Update(boxSet, () => children.Value, folder, _imageProcessor)
+                : BoxSetCover.Set(boxSet, ownPoster))
+            {
+                change |= ItemUpdateType.ImageUpdate;
+            }
+
+            var background = BoxSetCover.CopyOwn(BoxSetFolder.FindBackground(ownFolder), folder);
+            if (background is not null && BoxSetCover.SetBackground(boxSet, background))
+            {
+                change |= ItemUpdateType.ImageUpdate;
+            }
+
+            var (sortTitle, plot) = ReadOwnNfo(ownFolder);
+            sortTitle ??= BoxSetCover.Order(children.Value).Select(i => i.ForcedSortName).FirstOrDefault(i => !string.IsNullOrEmpty(i));
+            if (!string.Equals(boxSet.DefaultSortName, sortTitle, StringComparison.Ordinal))
+            {
+                boxSet.DefaultSortName = sortTitle;
+                change |= ItemUpdateType.MetadataImport;
+            }
+
+            if (plot is not null && !string.Equals(boxSet.Overview, plot, StringComparison.Ordinal))
+            {
+                boxSet.Overview = plot;
+                change |= ItemUpdateType.MetadataImport;
+            }
+
+            if (change != ItemUpdateType.None)
+            {
+                await boxSet.UpdateToRepositoryAsync(change, cancellationToken).ConfigureAwait(false);
+                updateType |= change;
+            }
+
+            if (isOwn || isGenerated || ownBackground is not null)
+            {
+                BoxSetCover.DeleteUnused(boxSet, folder);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error updating cover and sort name of collection {Name}", boxSet.Name);
+        }
+
+        return updateType;
+    }
+
+    private string? FindOwnFolder(BoxSet item)
+    {
+        try
+        {
+            return BoxSetFolder.Find(Environment.GetEnvironmentVariable(BoxSetFolder.PathVariable), item.Name);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Logger.LogError(ex, "Error reading the folder of collection {Name}", item.Name);
+            return null;
+        }
+    }
+
+    private (string? SortTitle, string? Plot) ReadOwnNfo(string? folder)
+    {
+        try
+        {
+            return BoxSetFolder.ReadNfo(folder);
+        }
+        catch (XmlException ex)
+        {
+            Logger.LogError(ex, "Invalid collection.nfo in {Folder}", folder);
+            return (null, null);
+        }
+    }
 
     /// <inheritdoc />
     protected override IReadOnlyList<BaseItem> GetChildrenForMetadataUpdates(BoxSet item)

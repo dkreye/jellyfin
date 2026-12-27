@@ -36,6 +36,17 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
         }
 
         [Fact]
+        public void Fetch_SeveralSets_KeepsAll()
+        {
+            var result = new MetadataResult<Series>() { Item = new Series() };
+
+            _parser.Fetch(result, "Test Data/Series sets.nfo", CancellationToken.None);
+
+            Assert.Equal(["Star Trek", "Weltraum"], result.Item.CollectionNames);
+            Assert.Equal("Raumschiff Enterprise", result.Item.Name);
+        }
+
+        [Fact]
         public void Fetch_Valid_Success()
         {
             var result = new MetadataResult<Series>()
