@@ -39,13 +39,14 @@ def scan():
 def show(when):
     print('=====',when)
     cs=req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','Fields':'Path,ChildCount','SortBy':'SortName'})['Items']
-    for c in cs:
+    print(len(cs),'Sammlungen,',sum(1 for c in cs if not c['ImageTags'].get('Primary')),'ohne Cover')
+    for c in [c for c in cs if '[tag]' in c.get('Path','')]+cs[-3:]:
         t=c['ImageTags'].get('Primary'); n=len(req('GET','/Items/%s/Images/Primary'%c['Id'])) if t else 0
         print(c['Name'],'|',c.get('Path'),'| Titel',c.get('ChildCount'),'| Cover',t,n,'Byte')
 if mode=='setup':
-    req('POST','/Library/VirtualFolders',{'name':'Filme','collectionType':'movies','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/Filme'}],'EnableRealtimeMonitor':False}})
-    scan(); time.sleep(20); show('nach dem ersten Scan')
+    for n,ct in [('Filme','movies'),('Kurzfilme','movies'),('Fan-Edits','movies'),('Serien','tvshows')]:
+        off=[{'Type':x,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for x in ['Movie','Series','Season','Episode']]
+        req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
+    scan(); time.sleep(30); show('nach dem ersten Scan')
 else:
-    lib=[v['Id'] for v in req('GET','/UserViews',{'userId':uid})['Items'] if v['Name']=='Filme'][0]
-    req('POST','/Items/%s/Refresh'%lib,{'Recursive':'true','MetadataRefreshMode':'Default','ImageRefreshMode':'Default'})
-    time.sleep(45); show('nach Bibliothek aktualisieren'); scan(); time.sleep(20); show('nach zweitem Scan')
+    scan(); time.sleep(5); show('5 s nach dem Scan'); time.sleep(60); show('65 s nach dem Scan')
