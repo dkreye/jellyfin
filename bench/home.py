@@ -48,11 +48,15 @@ def nfo(p,t): open('/b/media/'+p,'w').write(t)
 av=req('GET','/Libraries/AvailableOptions',{'libraryContentType':'homevideos','isNewLibrary':'true'})
 print('Reader',av.get('MetadataReaders'),'Saver',av.get('MetadataSavers'))
 
-def user(t): return '<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<movie>\n  <plot><![CDATA[%s Zeile 1\nZeile 2 <b>&]]></plot>\n  <outline>"VfL Osnabrück geht ab wie Achterbahn": Kurztext</outline>\n  <title>%s - VfL Osnabrück geht ab wie Achterbahn - Funpark Bremer Brücke (02.09.2026)</title>\n  <year>2026</year>\n  <premiered>2026-09-02</premiered>\n</movie>\n'%(t,t)
-def put(p,t,dt):
-    nfo(p,t); os.utime('/b/media/'+p,(time.time()+dt,)*2)
-put('Heim/flach.nfo',user('Choreo'),-3600)
-req('POST','/Library/VirtualFolders',{'name':'H','collectionType':'homevideos','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/Heim'}],'EnableRealtimeMonitor':False}})
-scan(); time.sleep(4); show('erster Scan')
-put('Heim/flach.nfo',user('Neu'),180); put('Heim/ohne.nfo',user('Spaeter neu'),180); put('Heim/Urlaub/ordner.nfo',user('Spaeter alt'),-3600)
-scan(); time.sleep(4); show('nach Aenderung: flach geaendert, ohne = neue NFO mit neuem Datum, ordner = neue NFO mit altem Datum')
+
+os.makedirs('/b/media/Filme',exist_ok=True); os.makedirs('/b/media/Zwei',exist_ok=True)
+for lib,n,st in (('Filme','A','Bond Reihe'),('Filme','B','Bond Reihe'),('Zwei','C','Zwei Reihe'),('Zwei','D','Zwei Reihe')):
+    d='/b/media/%s/%s'%(lib,n); os.makedirs(d,exist_ok=True); os.link('/b/media/src.mkv',d+'/%s.mkv'%n); open(d+'/%s.nfo'%n,'w').write('<movie><title>%s</title><set><name>%s</name></set></movie>'%(n,st))
+off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','BoxSet')]
+for n in ('Filme','Zwei'): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':'movies','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
+scan(); time.sleep(5)
+views={v['Name']:v['Id'] for v in req('GET','/Users/%s/Views'%uid)['Items']}; print('=====',list(views))
+for lib in ('Filme','Zwei'):
+    for term in ('Bond','reihe','Zwei','xyz'):
+        for t in ('Movie','BoxSet'):
+            print('=====',lib,term,t,[x['Name'] for x in req('GET','/Items',{'userId':uid,'SearchTerm':term,'Recursive':'true','Limit':'100','IncludeItemTypes':t,'ParentId':views[lib],'EnableTotalRecordCount':'false'})['Items']])
