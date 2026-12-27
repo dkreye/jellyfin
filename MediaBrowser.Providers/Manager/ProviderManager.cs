@@ -1186,8 +1186,17 @@ namespace MediaBrowser.Providers.Manager
 
             libraryManager.ClearIgnoreRuleCache();
 
+            var isLibraryRefreshed = false;
+
             while (true)
             {
+                // Several libraries in a row need this only once
+                if (isLibraryRefreshed && !GetRefreshQueue().Any(i => libraryManager.GetItemById(i) is CollectionFolder))
+                {
+                    isLibraryRefreshed = false;
+                    await RunLibraryRefreshTasks(cancellationToken).ConfigureAwait(false);
+                }
+
                 (Guid ItemId, MetadataRefreshOptions RefreshOptions) refreshItem;
 
                 // Dequeueing and standing down happen under one lock, otherwise a refresh queued
@@ -1211,6 +1220,8 @@ namespace MediaBrowser.Providers.Manager
                         continue;
                     }
 
+                    isLibraryRefreshed |= item is CollectionFolder;
+
                     var task = item is MusicArtist artist
                         ? RefreshArtist(artist, refreshItem.RefreshOptions, cancellationToken)
                         : RefreshItem(item, refreshItem.RefreshOptions, cancellationToken);
@@ -1233,6 +1244,22 @@ namespace MediaBrowser.Providers.Manager
             if (!_disposed)
             {
                 libraryManager.ClearIgnoreRuleCache();
+            }
+        }
+
+        private async Task RunLibraryRefreshTasks(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await _libraryManager.RunLibraryRefreshTasks(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Shutting down, the caller sees the token
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error running the tasks after the refresh of a library");
             }
         }
 

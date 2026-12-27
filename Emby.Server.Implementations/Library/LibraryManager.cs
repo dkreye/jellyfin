@@ -65,6 +65,9 @@ namespace Emby.Server.Implementations.Library
     {
         private const string ShortcutFileExtension = ".mblink";
 
+        // A scan and the refresh of a library must not create the same collection at the same time
+        private static readonly SemaphoreSlim _postScanLock = new(1, 1);
+
         private readonly ILogger<LibraryManager> _logger;
         private readonly ITaskManager _taskManager;
         private readonly IUserManager _userManager;
@@ -1502,23 +1505,46 @@ namespace Emby.Server.Implementations.Library
 
             innerProgress = new Progress<double>(pct => progress.Report(96 + (pct * .04)));
 
-            await RunPostScanTasks(innerProgress, cancellationToken).ConfigureAwait(false);
+            await _postScanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await RunPostScanTasks(PostScanTasks, innerProgress, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _postScanLock.Release();
+            }
+
+            _persistenceService.UpdateInheritedValues();
 
             progress.Report(100);
+        }
+
+        /// <inheritdoc />
+        public async Task RunLibraryRefreshTasks(CancellationToken cancellationToken)
+        {
+            await _postScanLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await RunPostScanTasks(PostScanTasks.Where(i => i.RunAfterLibraryRefresh).ToArray(), new Progress<double>(), cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _postScanLock.Release();
+            }
         }
 
         /// <summary>
         /// Runs the post scan tasks.
         /// </summary>
+        /// <param name="tasks">The tasks.</param>
         /// <param name="progress">The progress.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
-        private async Task RunPostScanTasks(IProgress<double> progress, CancellationToken cancellationToken)
+        private async Task RunPostScanTasks(ILibraryPostScanTask[] tasks, IProgress<double> progress, CancellationToken cancellationToken)
         {
-            var tasks = PostScanTasks.ToList();
-
             var numComplete = 0;
-            var numTasks = tasks.Count;
+            var numTasks = tasks.Length;
 
             _logger.LogInformation("Running {TaskCount} post-scan task(s)", numTasks);
 
@@ -1593,8 +1619,6 @@ namespace Emby.Server.Implementations.Library
                 "All post-scan tasks completed after {Minutes} minute(s) and {Seconds} seconds",
                 Math.Truncate(phaseElapsed.TotalMinutes),
                 phaseElapsed.Seconds);
-
-            _persistenceService.UpdateInheritedValues();
 
             progress.Report(100);
         }

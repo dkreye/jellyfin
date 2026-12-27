@@ -6,6 +6,7 @@ using AutoFixture.AutoMoq;
 using Emby.Naming.Common;
 using Emby.Server.Implementations.ScheduledTasks.Tasks;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Tasks;
 using Moq;
@@ -51,5 +52,27 @@ public class LibraryManagerScanTests
 
         tasks.Verify(t => t.CancelIfRunningAndQueue<RefreshMediaLibraryTask>(), Times.Once());
         tasks.Verify(t => t.QueueScheduledTask<RefreshMediaLibraryTask>(), Times.Never());
+    }
+
+    [Fact]
+    public async Task RunLibraryRefreshTasks_RunsOnlyTheTasksMeantForIt()
+    {
+        var fixture = new Fixture().Customize(new AutoMoqCustomization());
+        fixture.Register(() => new NamingOptions());
+        var configuration = fixture.Freeze<Mock<IServerConfigurationManager>>();
+        configuration.Setup(c => c.Configuration).Returns(new ServerConfiguration());
+        configuration.Setup(c => c.ApplicationPaths.ProgramDataPath).Returns("/data");
+        var manager = fixture.Create<ServerLibraryManager>();
+        var scanOnly = new Mock<ILibraryPostScanTask>();
+        scanOnly.Setup(t => t.RunAfterLibraryRefresh).Returns(false);
+        var both = new Mock<ILibraryPostScanTask>();
+        both.Setup(t => t.RunAfterLibraryRefresh).Returns(true);
+        both.Setup(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        manager.AddParts([], [], [], [], [scanOnly.Object, both.Object]);
+
+        await manager.RunLibraryRefreshTasks(CancellationToken.None).ConfigureAwait(true);
+
+        scanOnly.Verify(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Never());
+        both.Verify(t => t.Run(It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()), Times.Once());
     }
 }
