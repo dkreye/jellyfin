@@ -50,5 +50,26 @@ public class MovieMetadataService : MetadataService<Movie, MovieInfo>
         {
             targetItem.CollectionName = sourceItem.CollectionName;
         }
+
+        // The NFO wins, the {edition-X} tag in the path is the fallback
+        if (replaceData || string.IsNullOrEmpty(targetItem.Edition))
+        {
+            targetItem.Edition = string.IsNullOrEmpty(sourceItem.Edition) ? targetItem.GetEditionFromPath() : sourceItem.Edition;
+        }
+    }
+
+    /// <inheritdoc />
+    protected override ItemUpdateType BeforeSaveInternal(Movie item, bool isFullRefresh, ItemUpdateType updateType)
+    {
+        var updatedType = base.BeforeSaveInternal(item, isFullRefresh, updateType);
+
+        // Covers movies without any metadata provider result
+        if (string.IsNullOrEmpty(item.Edition) && item.GetEditionFromPath() is { } edition)
+        {
+            item.Edition = edition;
+            updatedType |= ItemUpdateType.MetadataImport;
+        }
+
+        return updatedType;
     }
 }

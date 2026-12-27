@@ -112,6 +112,11 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             if (item is Movie movie)
             {
+                if (!string.IsNullOrEmpty(movie.Edition))
+                {
+                    writer.WriteElementString("edition", movie.Edition);
+                }
+
                 if (!string.IsNullOrEmpty(movie.CollectionName))
                 {
                     writer.WriteStartElement("set");
@@ -131,6 +136,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             yield return "album";
             yield return "artist";
+            yield return "edition";
             yield return "set";
             yield return "id";
         }

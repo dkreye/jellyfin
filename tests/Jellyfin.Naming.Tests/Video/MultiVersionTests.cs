@@ -37,6 +37,40 @@ namespace Jellyfin.Naming.Tests.Video
             Assert.Single(result, v => v.ExtraType is not null);
         }
 
+        [Theory]
+        [InlineData(CollectionType.movies, 1)]
+        [InlineData(CollectionType.homevideos, 2)]
+        public void TestMultiVersionLocalizedFileName(CollectionType collectionType, int expected)
+        {
+            var files = new[]
+            {
+                "/movies/Sorcerer (1977) {edition-Final Cut}/Atemlos vor Angst (1977) {edition-Final Cut} - 1080p.mkv",
+                "/movies/Sorcerer (1977) {edition-Final Cut}/Atemlos vor Angst (1977) {edition-Final Cut} - 528p.mkv"
+            };
+
+            var result = _videoListResolver.Resolve(
+                files.Select(i => VideoResolver.Resolve(i, false, _namingOptions)).OfType<VideoFileInfo>().ToList(),
+                collectionType: collectionType);
+
+            Assert.Equal(expected, result.Count);
+        }
+
+        [Fact]
+        public void TestMultiVersionDifferentTitlesStaySeparate()
+        {
+            var files = new[]
+            {
+                "/movies/Collection/Alien (1979) - 1080p.mkv",
+                "/movies/Collection/Stalker (1979) - 1080p.mkv"
+            };
+
+            var result = _videoListResolver.Resolve(
+                files.Select(i => VideoResolver.Resolve(i, false, _namingOptions)).OfType<VideoFileInfo>().ToList(),
+                collectionType: CollectionType.movies);
+
+            Assert.Equal(2, result.Count);
+        }
+
         [Fact]
         public void TestMultiEdition2()
         {

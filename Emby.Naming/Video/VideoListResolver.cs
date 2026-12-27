@@ -37,6 +37,10 @@ namespace Emby.Naming.Video
         [GeneratedRegex(@"^\[([^]]*)\]")]
         private static partial Regex CheckMultiVersionRegex();
 
+        // "Title (Year)", optionally with {tags}, optionally followed by " - Version"
+        [GeneratedRegex(@"^(?<title>.+?\([0-9]{4}\)(?:\s*\{[^}]*\})*)(?:\s+-\s+.+)?$")]
+        private static partial Regex VersionTitleRegex();
+
         /// <summary>
         /// Resolves alternative versions and extras from list of video files.
         /// </summary>
@@ -104,7 +108,7 @@ namespace Emby.Naming.Video
             {
                 list = collectionType is CollectionType.tvshows
                     ? GetEpisodesGroupedByVersion(list)
-                    : GetVideosGroupedByVersion(list);
+                    : GetVideosGroupedByVersion(list, collectionType);
             }
 
             // Whatever files are left, just add them
@@ -118,7 +122,7 @@ namespace Emby.Naming.Video
             return list;
         }
 
-        private List<VideoInfo> GetVideosGroupedByVersion(List<VideoInfo> videos)
+        private List<VideoInfo> GetVideosGroupedByVersion(List<VideoInfo> videos, CollectionType? collectionType)
         {
             if (videos.Count == 0)
             {
@@ -130,6 +134,12 @@ namespace Emby.Naming.Video
             if (folderName.Length <= 1 || !HaveSameYear(videos))
             {
                 return videos;
+            }
+
+            // The files may carry another title than the folder (e.g. a localized one), as long as they agree on it
+            if (collectionType is CollectionType.movies && GetCommonVersionTitle(videos) is { } commonTitle)
+            {
+                folderName = commonTitle;
             }
 
             // Cannot use Span inside local functions and delegates thus we cannot use LINQ here nor merge with the above [if]
@@ -156,6 +166,24 @@ namespace Emby.Naming.Video
             var organized = OrganizeAlternateVersions(videos, primary, folderName.ToString());
 
             return [organized];
+        }
+
+        private static string? GetCommonVersionTitle(List<VideoInfo> videos)
+        {
+            string? title = null;
+            foreach (var video in videos)
+            {
+                var match = VersionTitleRegex().Match(video.Files[0].FileNameWithoutExtension.ToString());
+                if (!match.Success
+                    || (title is not null && !string.Equals(title, match.Groups["title"].Value, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return null;
+                }
+
+                title = match.Groups["title"].Value;
+            }
+
+            return title;
         }
 
         private static bool HaveSameYear(IReadOnlyList<VideoInfo> videos)

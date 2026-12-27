@@ -1403,6 +1403,11 @@ namespace Emby.Server.Implementations.Dto
                     .ToArray();
             }
 
+            if (item is Movie movie)
+            {
+                dto.Edition = movie.Edition;
+            }
+
             // Add video info
             if (item is Video video)
             {

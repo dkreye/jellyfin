@@ -80,6 +80,19 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
         }
 
         [Fact]
+        public void Fetch_Edition_Success()
+        {
+            var result = new MetadataResult<Video>()
+            {
+                Item = new Movie()
+            };
+
+            _parser.Fetch(result, "Test Data/Edition.nfo", CancellationToken.None);
+
+            Assert.Equal("Director's Cut (Open Matte)", ((Movie)result.Item).Edition);
+        }
+
+        [Fact]
         public void Fetch_Valid_Success()
         {
             var result = new MetadataResult<Video>()

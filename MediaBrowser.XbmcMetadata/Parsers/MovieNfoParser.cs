@@ -92,6 +92,14 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                         break;
                     }
 
+                case "edition":
+                    var edition = reader.ReadNormalizedString();
+                    if (!string.IsNullOrEmpty(edition) && item is Movie editionMovie)
+                    {
+                        editionMovie.Edition = edition;
+                    }
+
+                    break;
                 case "artist":
                     var artist = reader.ReadNormalizedString();
                     if (!string.IsNullOrEmpty(artist) && item is MusicVideo artistVideo)

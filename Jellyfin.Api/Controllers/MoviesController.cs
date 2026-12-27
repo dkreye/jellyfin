@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Api.Extensions;
 using Jellyfin.Api.Helpers;
 using Jellyfin.Api.ModelBinders;
+using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Dto;
+using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
@@ -26,6 +30,7 @@ namespace Jellyfin.Api.Controllers;
 public class MoviesController : BaseJellyfinApiController
 {
     private readonly IUserManager _userManager;
+    private readonly ILibraryManager _libraryManager;
     private readonly IDtoService _dtoService;
     private readonly ISimilarItemsManager _similarItemsManager;
 
@@ -33,14 +38,17 @@ public class MoviesController : BaseJellyfinApiController
     /// Initializes a new instance of the <see cref="MoviesController"/> class.
     /// </summary>
     /// <param name="userManager">Instance of the <see cref="IUserManager"/> interface.</param>
+    /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="dtoService">Instance of the <see cref="IDtoService"/> interface.</param>
     /// <param name="similarItemsManager">Instance of the <see cref="ISimilarItemsManager"/> interface.</param>
     public MoviesController(
         IUserManager userManager,
+        ILibraryManager libraryManager,
         IDtoService dtoService,
         ISimilarItemsManager similarItemsManager)
     {
         _userManager = userManager;
+        _libraryManager = libraryManager;
         _dtoService = dtoService;
         _similarItemsManager = similarItemsManager;
     }
@@ -82,5 +90,63 @@ public class MoviesController : BaseJellyfinApiController
             RecommendationType = r.RecommendationType,
             Items = _dtoService.GetBaseItemDtos(r.Items, dtoOptions, user)
         }));
+    }
+
+    /// <summary>
+    /// Gets all editions of a movie: the movies of the same library sharing its TMDb or IMDb id.
+    /// </summary>
+    /// <param name="itemId">The movie id.</param>
+    /// <param name="userId">Optional. Filter by user id, and attach user data.</param>
+    /// <param name="fields">Optional. The fields to return.</param>
+    /// <response code="200">Editions returned, the requested movie included, the standard edition first.</response>
+    /// <response code="404">Movie not found.</response>
+    /// <returns>The editions of the movie.</returns>
+    [HttpGet("{itemId}/Editions")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<QueryResult<BaseItemDto>> GetMovieEditions(
+        [FromRoute, Required] Guid itemId,
+        [FromQuery] Guid? userId,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemFields[] fields)
+    {
+        userId = RequestHelpers.GetUserId(User, userId);
+        var user = userId.IsNullOrEmpty()
+            ? null
+            : _userManager.GetUserById(userId.Value);
+        var movie = _libraryManager.GetItemById<Movie>(itemId, user);
+        if (movie is null)
+        {
+            return NotFound();
+        }
+
+        var dtoOptions = new DtoOptions { Fields = fields };
+        var providerIds = new Dictionary<string, string>();
+        foreach (var provider in new[] { MediaBrowser.Model.Entities.MetadataProvider.Tmdb, MediaBrowser.Model.Entities.MetadataProvider.Imdb })
+        {
+            if (movie.TryGetProviderId(provider, out var id))
+            {
+                providerIds[provider.ToString()] = id;
+            }
+        }
+
+        IReadOnlyList<BaseItem> editions = [movie];
+        var libraries = _libraryManager.GetCollectionFolders(movie).ToList<BaseItem>();
+        if (providerIds.Count > 0 && libraries.Count > 0)
+        {
+            var query = new InternalItemsQuery(user)
+            {
+                IncludeItemTypes = [BaseItemKind.Movie],
+                HasAnyProviderId = providerIds,
+                Recursive = true,
+                DtoOptions = dtoOptions
+            };
+            editions = _libraryManager.GetItemList(query, libraries)
+                .OfType<Movie>()
+                .OrderBy(i => !string.IsNullOrEmpty(i.Edition))
+                .ThenBy(i => i.Edition, StringComparer.OrdinalIgnoreCase)
+                .ToList<BaseItem>();
+        }
+
+        return new QueryResult<BaseItemDto>(_dtoService.GetBaseItemDtos(editions, dtoOptions, user));
     }
 }
