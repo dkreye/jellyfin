@@ -24,7 +24,7 @@ namespace MediaBrowser.Controller.Entities.TV
     /// <summary>
     /// Class Series.
     /// </summary>
-    public class Series : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<SeriesInfo>, IMetadataContainer, ISupportsBoxSetGrouping
+    public class Series : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<SeriesInfo>, IMetadataContainer, ISupportsBoxSetGrouping, IHasNfoCollections
     {
         public Series()
         {
@@ -67,6 +67,12 @@ namespace MediaBrowser.Controller.Entities.TV
         /// </summary>
         /// <value>The status.</value>
         public SeriesStatus? Status { get; set; }
+
+        /// <inheritdoc />
+        public string[] CollectionNames { get; set; } = [];
+
+        /// <inheritdoc />
+        public Dictionary<string, string> CollectionTmdbIds { get; set; }
 
         public override double GetDefaultPrimaryImageAspectRatio()
         {

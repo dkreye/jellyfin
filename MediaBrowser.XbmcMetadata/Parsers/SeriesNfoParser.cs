@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Xml;
 using Emby.Naming.TV;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Extensions;
 using MediaBrowser.Controller.Library;
@@ -91,6 +92,10 @@ namespace MediaBrowser.XbmcMetadata.Parsers
 
                         break;
                     }
+
+                case "set":
+                    ParseSet(reader, (name, id) => IHasNfoCollections.Add(item, name, id));
+                    break;
 
                 // Season names are processed by SeriesNfoSeasonParser
                 case "namedseason":

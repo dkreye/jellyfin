@@ -46,10 +46,7 @@ public class MovieMetadataService : MetadataService<Movie, MovieInfo>
         var sourceItem = source.Item;
         var targetItem = target.Item;
 
-        if (replaceData || string.IsNullOrEmpty(targetItem.CollectionName))
-        {
-            targetItem.CollectionName = sourceItem.CollectionName;
-        }
+        targetItem.MergeCollections(sourceItem, replaceData, mergeMetadataSettings);
 
         // The NFO wins, the {edition-X} tag in the path is the fallback
         if (replaceData || string.IsNullOrEmpty(targetItem.Edition))

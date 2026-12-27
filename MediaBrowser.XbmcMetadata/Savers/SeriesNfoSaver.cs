@@ -85,6 +85,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             {
                 writer.WriteElementString("status", series.Status.Value.ToString());
             }
+
+            WriteSets(writer, IHasNfoCollections.Get(series));
         }
 
         /// <inheritdoc />
@@ -101,6 +103,12 @@ namespace MediaBrowser.XbmcMetadata.Savers
             yield return "episode";
             yield return "status";
             yield return "displayorder";
+
+            // Tags that are not listed are kept as they are in the file
+            if (item is Series { CollectionNames.Length: > 0 })
+            {
+                yield return "set";
+            }
         }
     }
 }

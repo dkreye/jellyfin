@@ -1,5 +1,6 @@
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.MediaInfo;
 using Moq;
 using Xunit;
@@ -21,5 +22,77 @@ public class MovieTests
         MediaBrowser.Controller.Entities.BaseItem.MediaSourceManager = mediaSourceManager.Object;
 
         Assert.Equal(expected, new Movie { Path = path, IsInMixedFolder = isInMixedFolder }.GetEditionFromPath());
+    }
+
+    [Fact]
+    public void MergeCollections_TmdbDoesNotMixWithNfo()
+    {
+        var nfo = Named("A", "B");
+        nfo.MergeCollections(new Movie { CollectionName = "TMDb" }, false, false);
+
+        Assert.Equal(["A", "B"], nfo.GetCollectionNames());
+    }
+
+    [Fact]
+    public void MergeCollections_WithoutNfoSets_UsesTmdb()
+    {
+        var movie = new Movie();
+        movie.MergeCollections(new Movie { CollectionName = "TMDb" }, false, false);
+
+        Assert.Equal(["TMDb"], movie.GetCollectionNames());
+    }
+
+    [Fact]
+    public void MergeCollections_PreferringNfo_ReplacesTheStoredOnes()
+    {
+        var movie = new Movie { CollectionName = "Stored" };
+        var nfo = Named("A");
+        nfo.AddCollectionName("B", "8091");
+        movie.MergeCollections(nfo, false, true);
+
+        Assert.Equal(["A", "B"], movie.GetCollectionNames());
+        Assert.Equal("8091", movie.CollectionTmdbIds["B"]);
+    }
+
+    [Fact]
+    public void MergeCollections_PreferringNfoWithoutSets_KeepsTheStoredOnes()
+    {
+        var movie = Named("A");
+        movie.MergeCollections(new Movie { CollectionName = "TMDb" }, false, true);
+
+        Assert.Equal(["A"], movie.GetCollectionNames());
+    }
+
+    [Fact]
+    public void MergeCollections_Replacing_DropsFormerNames()
+    {
+        var movie = Named("A", "B");
+        movie.MergeCollections(Named("C"), true, true);
+
+        Assert.Equal(["C"], movie.GetCollectionNames());
+    }
+
+    [Fact]
+    public void GetCollectionsForNfo_WritesTmdbOnlyIfWanted()
+    {
+        var movie = new Movie { CollectionName = "Alien Filmreihe" };
+        movie.SetProviderId(MetadataProvider.TmdbCollection, "8091");
+
+        Assert.Empty(movie.GetCollectionsForNfo(false));
+        Assert.Equal([("Alien Filmreihe", "8091")], movie.GetCollectionsForNfo(true));
+
+        movie.AddCollectionName("Ridley Scott");
+        Assert.Equal([("Ridley Scott", null)], movie.GetCollectionsForNfo(false));
+    }
+
+    private static Movie Named(params string[] names)
+    {
+        var movie = new Movie();
+        foreach (var name in names)
+        {
+            movie.AddCollectionName(name);
+        }
+
+        return movie;
     }
 }

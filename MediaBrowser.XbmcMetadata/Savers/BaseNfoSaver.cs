@@ -187,6 +187,26 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public abstract bool IsEnabledFor(BaseItem item, ItemUpdateType updateType);
 
+        /// <summary>
+        /// Writes the collections of an item.
+        /// </summary>
+        /// <param name="writer">The writer.</param>
+        /// <param name="collections">The names of the collections with their TMDb id, if known.</param>
+        protected static void WriteSets(XmlWriter writer, IEnumerable<(string Name, string? TmdbId)> collections)
+        {
+            foreach (var (name, tmdbId) in collections)
+            {
+                writer.WriteStartElement("set");
+                if (!string.IsNullOrEmpty(tmdbId))
+                {
+                    writer.WriteAttributeString("tmdbcolid", tmdbId);
+                }
+
+                writer.WriteElementString("name", name);
+                writer.WriteEndElement();
+            }
+        }
+
         protected virtual IEnumerable<string> GetTagsUsed(BaseItem item)
         {
             foreach (var providerKey in item.ProviderIds.Keys)

@@ -121,12 +121,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
                     writer.WriteElementString("edition", movie.Edition);
                 }
 
-                if (!string.IsNullOrEmpty(movie.CollectionName))
-                {
-                    writer.WriteStartElement("set");
-                    writer.WriteElementString("name", movie.CollectionName);
-                    writer.WriteEndElement();
-                }
+                WriteSets(writer, GetCollections(movie));
             }
         }
 
@@ -141,8 +136,17 @@ namespace MediaBrowser.XbmcMetadata.Savers
             yield return "album";
             yield return "artist";
             yield return "edition";
-            yield return "set";
+
+            // Tags that are not listed are kept as they are in the file
+            if (item is not Movie movie || GetCollections(movie).Count > 0)
+            {
+                yield return "set";
+            }
+
             yield return "id";
         }
+
+        private IReadOnlyList<(string Name, string? TmdbId)> GetCollections(Movie movie)
+            => movie.GetCollectionsForNfo(LibraryManager.GetLibraryOptions(movie).AutomaticallyAddToCollection);
     }
 }

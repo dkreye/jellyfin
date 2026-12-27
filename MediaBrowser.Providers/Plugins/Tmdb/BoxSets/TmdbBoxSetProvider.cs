@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller.Entities.Movies;
-using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
@@ -20,19 +19,16 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.BoxSets
     {
         private readonly IHttpClientFactory _httpClientFactory;
         private readonly TmdbClientManager _tmdbClientManager;
-        private readonly ILibraryManager _libraryManager;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TmdbBoxSetProvider"/> class.
         /// </summary>
-        /// <param name="libraryManager">The <see cref="ILibraryManager"/>.</param>
         /// <param name="httpClientFactory">The <see cref="IHttpClientFactory"/>.</param>
         /// <param name="tmdbClientManager">The <see cref="TmdbClientManager"/>.</param>
-        public TmdbBoxSetProvider(IHttpClientFactory httpClientFactory, TmdbClientManager tmdbClientManager, ILibraryManager libraryManager)
+        public TmdbBoxSetProvider(IHttpClientFactory httpClientFactory, TmdbClientManager tmdbClientManager)
         {
             _httpClientFactory = httpClientFactory;
             _tmdbClientManager = tmdbClientManager;
-            _libraryManager = libraryManager;
         }
 
         /// <inheritdoc />
@@ -99,21 +95,7 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.BoxSets
             info.TryGetTmdbId(out var tmdbId);
             var language = info.MetadataLanguage;
 
-            // We don't already have an Id, need to fetch it
-            if (tmdbId <= 0)
-            {
-                // ParseName is required here.
-                // Caller provides the filename with extension stripped and NOT the parsed filename
-                var parsedName = _libraryManager.ParseName(info.Name);
-                var cleanedName = TmdbUtils.CleanName(parsedName.Name);
-                var searchResults = await _tmdbClientManager.SearchCollectionAsync(cleanedName, language, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
-
-                if (searchResults is not null && searchResults.Count > 0)
-                {
-                    tmdbId = searchResults[0].Id;
-                }
-            }
-
+            // Unlike upstream there is no search by name: its first hit is wrong for any collection TMDb does not know
             var result = new MetadataResult<BoxSet>
             {
                 ResultLanguage = language
@@ -127,7 +109,8 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.BoxSets
                 {
                     var item = new BoxSet
                     {
-                        Name = collection.Name,
+                        // The collection is found by its name after every scan, so it has to stay
+                        Name = string.IsNullOrEmpty(info.Name) ? collection.Name : info.Name,
                         Overview = collection.Overview
                     };
 
