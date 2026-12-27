@@ -563,5 +563,28 @@ namespace Emby.Server.Implementations.Library
 
             item.UserData = dbContext.UserData.Where(e => e.ItemId == item.Id).AsNoTracking().ToArray();
         }
+
+        /// <inheritdoc />
+        public IReadOnlyList<Guid> GetEpisodesWithStreamSelection(User user, string seriesPresentationUniqueKey, bool subtitles)
+        {
+            ArgumentNullException.ThrowIfNull(user);
+            ArgumentException.ThrowIfNullOrEmpty(seriesPresentationUniqueKey);
+
+            using var dbContext = _repository.CreateDbContext();
+            var rows = dbContext.UserData
+                .AsNoTracking()
+                .Where(e => e.UserId == user.Id && e.Item!.SeriesPresentationUniqueKey == seriesPresentationUniqueKey);
+            rows = subtitles
+                ? rows.Where(e => e.SubtitleStreamIndex != null)
+                : rows.Where(e => e.AudioStreamIndex != null);
+
+            return rows
+                .Select(e => new { e.ItemId, e.LastPlayedDate })
+                .ToList()
+                .OrderByDescending(e => e.LastPlayedDate ?? DateTime.MinValue)
+                .Select(e => e.ItemId)
+                .Distinct()
+                .ToList();
+        }
     }
 }

@@ -140,6 +140,18 @@ namespace MediaBrowser.Controller.Library
 
         void SetDefaultAudioAndSubtitleStreamIndices(BaseItem item, MediaSourceInfo source, User user);
 
+        /// <summary>
+        /// Remembers the streams a user is playing, but only where they differ from what the server would select by itself.
+        /// The selection made in an episode applies to its whole series from then on.
+        /// </summary>
+        /// <param name="item">The item being played.</param>
+        /// <param name="user">The user.</param>
+        /// <param name="data">The user data of the item to update. Saving it is up to the caller.</param>
+        /// <param name="audioStreamIndex">The audio stream, or null to leave the selection as it is.</param>
+        /// <param name="subtitleStreamIndex">The subtitle stream, -1 for none, or null to leave the selection as it is.</param>
+        /// <returns>Whether <paramref name="data"/> was changed.</returns>
+        bool RememberStreamSelections(BaseItem item, User user, UserItemData data, int? audioStreamIndex, int? subtitleStreamIndex);
+
         Task AddMediaInfoWithProbe(MediaSourceInfo mediaSource, bool isAudio, string cacheKey, bool addProbeDelay, bool isLiveStream, CancellationToken cancellationToken);
     }
 }

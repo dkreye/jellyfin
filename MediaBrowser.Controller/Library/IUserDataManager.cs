@@ -106,5 +106,14 @@ namespace MediaBrowser.Controller.Library
         /// <param name="user">The user.</param>
         /// <param name="item">The item.</param>
         void ResetPlaybackStreamSelections(User user, BaseItem item);
+
+        /// <summary>
+        /// Gets the episodes of a series the user has a stored audio or subtitle stream selection for.
+        /// </summary>
+        /// <param name="user">The user.</param>
+        /// <param name="seriesPresentationUniqueKey">The presentation unique key of the series.</param>
+        /// <param name="subtitles">Whether to look for subtitle instead of audio selections.</param>
+        /// <returns>The ids of the episodes, the last played first.</returns>
+        IReadOnlyList<Guid> GetEpisodesWithStreamSelection(User user, string seriesPresentationUniqueKey, bool subtitles);
     }
 }
