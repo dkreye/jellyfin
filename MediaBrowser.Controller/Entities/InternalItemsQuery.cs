@@ -139,6 +139,8 @@ namespace MediaBrowser.Controller.Entities
             || HasChapterImages.HasValue
             || MinCriticRating.HasValue
             || MinCommunityRating.HasValue
+            || MinUserRating.HasValue
+            || MaxUserRating.HasValue
             || MinParentalRating is not null
             || MinIndexNumber.HasValue
             || MinParentAndIndexNumber.HasValue
@@ -338,6 +340,16 @@ namespace MediaBrowser.Controller.Entities
         public double? MinCriticRating { get; set; }
 
         public double? MinCommunityRating { get; set; }
+
+        /// <summary>
+        /// Gets or sets the lowest rating given by <see cref="User"/>, inclusive.
+        /// </summary>
+        public double? MinUserRating { get; set; }
+
+        /// <summary>
+        /// Gets or sets the highest rating given by <see cref="User"/>, inclusive.
+        /// </summary>
+        public double? MaxUserRating { get; set; }
 
         public IReadOnlyList<Guid> ChannelIds { get; set; }
 

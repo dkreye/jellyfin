@@ -90,6 +90,9 @@ namespace Jellyfin.XbmcMetadata.Tests.Parsers
             _parser.Fetch(result, "Test Data/Edition.nfo", CancellationToken.None);
 
             Assert.Equal("Director's Cut (Open Matte)", ((Movie)result.Item).Edition);
+            var rating = Assert.Single(result.Item.Ratings);
+            Assert.Equal("nfo", rating.Source);
+            Assert.Equal(8.5, rating.Value);
         }
 
         [Fact]

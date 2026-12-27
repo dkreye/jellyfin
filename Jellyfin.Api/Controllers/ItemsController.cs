@@ -167,6 +167,8 @@ public class ItemsController : BaseJellyfinApiController
     /// <param name="subtitleLanguages">Optional. If specified, results will be filtered based on subtitle language. This allows multiple, comma delimited values.</param>
     /// <param name="enableTotalRecordCount">Optional. Enable the total record count.</param>
     /// <param name="enableImages">Optional, include image information in output.</param>
+    /// <param name="minUserRating">Optional filter by the lowest rating given by the user, 0-10.</param>
+    /// <param name="maxUserRating">Optional filter by the highest rating given by the user, 0-10.</param>
     /// <returns>A <see cref="QueryResult{BaseItemDto}"/> with the items.</returns>
     [HttpGet("Items")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -258,7 +260,9 @@ public class ItemsController : BaseJellyfinApiController
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] string[] audioLanguages,
         [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] string[] subtitleLanguages,
         [FromQuery] bool enableTotalRecordCount = true,
-        [FromQuery] bool? enableImages = true)
+        [FromQuery] bool? enableImages = true,
+        [FromQuery] double? minUserRating = null,
+        [FromQuery] double? maxUserRating = null)
     {
         var isApiKey = User.GetIsApiKey();
         // if api key is used (auth.IsApiKey == true), then `user` will be null throughout this method
@@ -438,6 +442,8 @@ public class ItemsController : BaseJellyfinApiController
             ItemIds = itemIds,
             MinCommunityRating = minCommunityRating,
             MinCriticRating = minCriticRating,
+            MinUserRating = minUserRating,
+            MaxUserRating = maxUserRating,
             ParentId = parentId ?? Guid.Empty,
             IndexNumber = indexNumber,
             ParentIndexNumber = parentIndexNumber,

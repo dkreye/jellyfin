@@ -633,6 +633,18 @@ namespace MediaBrowser.Controller.Entities
         }
 
         /// <summary>
+        /// Gets or sets the attributed ratings, one per source. Null when there are none.
+        /// </summary>
+        /// <value>The ratings.</value>
+        public IReadOnlyList<ItemRating> Ratings { get; set; }
+
+        /// <summary>
+        /// Gets or sets the date the online ratings were last fetched.
+        /// </summary>
+        /// <value>The date of the last fetch.</value>
+        public DateTime? DateRatingsRefreshed { get; set; }
+
+        /// <summary>
         /// Gets or sets the custom rating.
         /// </summary>
         /// <value>The custom rating.</value>

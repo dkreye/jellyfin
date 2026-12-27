@@ -16,6 +16,7 @@ using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Extensions;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.XbmcMetadata.Configuration;
 using MediaBrowser.XbmcMetadata.Savers;
@@ -537,6 +538,16 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                     if (float.TryParse(rating, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var communityRating))
                     {
                         item.CommunityRating = communityRating;
+                    }
+
+                    break;
+                case "userrating":
+                    var userRatingText = reader.ReadElementContentAsString().Replace(',', '.');
+                    // 0 stands for "not rated"
+                    if (double.TryParse(userRatingText, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var userRating)
+                        && userRating > 0 && userRating <= 10)
+                    {
+                        item.Ratings = ItemRating.Merge([new ItemRating { Source = ItemRating.NfoSource, Value = userRating }], item.Ratings);
                     }
 
                     break;

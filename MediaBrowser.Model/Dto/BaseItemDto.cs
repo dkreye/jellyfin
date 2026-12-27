@@ -132,6 +132,12 @@ namespace MediaBrowser.Model.Dto
         /// <value>The critic rating.</value>
         public float? CriticRating { get; set; }
 
+        /// <summary>
+        /// Gets or sets the attributed ratings on a 0-10 scale, one per source.
+        /// </summary>
+        /// <value>The ratings.</value>
+        public IReadOnlyList<ItemRating> Ratings { get; set; }
+
         public string[] ProductionLocations { get; set; }
 
         /// <summary>

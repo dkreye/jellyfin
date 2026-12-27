@@ -1497,8 +1497,14 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
+            if (request.MinUserRating.HasValue || request.MaxUserRating.HasValue)
+            {
+                return false;
+            }
+
             if (request.OrderBy.Any(o =>
                 o.OrderBy == ItemSortBy.CommunityRating ||
+                o.OrderBy == ItemSortBy.UserRating ||
                 o.OrderBy == ItemSortBy.CriticRating ||
                 o.OrderBy == ItemSortBy.Runtime))
             {

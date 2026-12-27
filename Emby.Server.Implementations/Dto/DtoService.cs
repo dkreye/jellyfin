@@ -1203,6 +1203,9 @@ namespace Emby.Server.Implementations.Dto
             }
 
             dto.CriticRating = item.CriticRating;
+            // Items fetched before the sources were limited may still hold others
+            var ratings = item.Ratings?.Where(i => i.Source is ItemRating.NfoSource or "imdb" or "rottenTomatoesCritic" or "rottenTomatoesAudience").ToArray();
+            dto.Ratings = ratings?.Length > 0 ? ratings : null;
 
             if (item is IHasDisplayOrder hasDisplayOrder)
             {

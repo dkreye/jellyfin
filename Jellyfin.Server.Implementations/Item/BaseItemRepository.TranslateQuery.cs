@@ -512,6 +512,17 @@ public sealed partial class BaseItemRepository
             baseQuery = baseQuery.Where(e => e.Images!.Any(w => imgTypes.Contains(w.ImageType)));
         }
 
+        if (filter.User is not null && (filter.MinUserRating.HasValue || filter.MaxUserRating.HasValue))
+        {
+            var min = filter.MinUserRating ?? 0;
+            var max = filter.MaxUserRating ?? 10;
+            var ratedIds = context.UserData
+                .Where(ud => ud.UserId == filter.User.Id && ud.Rating >= min && ud.Rating <= max)
+                .Select(ud => ud.ItemId);
+
+            baseQuery = baseQuery.Where(e => ratedIds.Contains(e.Id));
+        }
+
         if (filter.IsLiked.HasValue)
         {
             var likedIds = context.UserData

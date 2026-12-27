@@ -17,6 +17,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
+using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Providers;
@@ -1339,6 +1340,11 @@ namespace MediaBrowser.Providers.Manager
             {
                 target.CriticRating = source.CriticRating;
             }
+
+            // Ratings of other sources stay when data is replaced: the MDBList task owns them, not a metadata provider
+            target.Ratings = replaceData
+                ? ItemRating.Merge(source.Ratings, target.Ratings?.Where(i => i.Source != ItemRating.NfoSource))
+                : ItemRating.Merge(target.Ratings, source.Ratings);
 
             if (replaceData || target.RemoteTrailers.Count == 0)
             {
