@@ -8,6 +8,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Providers;
 using MediaBrowser.Controller.Resolvers;
 
 namespace Emby.Server.Implementations.Library.Resolvers.Books
@@ -15,6 +16,13 @@ namespace Emby.Server.Implementations.Library.Resolvers.Books
     public class BookResolver : ItemResolver<Book>
     {
         private readonly string[] _validExtensions = { ".azw", ".azw3", ".cb7", ".cbr", ".cbt", ".cbz", ".epub", ".mobi", ".pdf" };
+
+        private readonly IDirectoryService _directoryService;
+
+        public BookResolver(IDirectoryService directoryService)
+        {
+            _directoryService = directoryService;
+        }
 
         protected override Book? Resolve(ItemResolveArgs args)
         {
@@ -26,18 +34,17 @@ namespace Emby.Server.Implementations.Library.Resolvers.Books
                 return null;
             }
 
-            if (args.IsDirectory)
-            {
-                return GetBook(args);
-            }
-
-            var extension = Path.GetExtension(args.Path.AsSpan());
-
-            if (!_validExtensions.Contains(extension, StringComparison.OrdinalIgnoreCase))
+            // Unlike upstream a directory is never turned into the only book it contains: it would vanish from the
+            // folder view, along with everything in its subdirectories
+            if (args.IsDirectory || !IsBook(args.Path))
             {
                 return null;
             }
 
+            var directory = Path.GetDirectoryName(args.Path);
+            var isOnlyBook = directory is not null
+                && args.Parent?.IsTopParent != true
+                && _directoryService.GetFiles(directory).Count(i => IsBook(i.FullName)) == 1;
             var result = BookFileNameParser.Parse(Path.GetFileNameWithoutExtension(args.Path));
 
             return new Book
@@ -47,40 +54,14 @@ namespace Emby.Server.Implementations.Library.Resolvers.Books
                 IndexNumber = result.Index,
                 ParentIndexNumber = result.ParentIndex,
                 ProductionYear = result.Year,
-                SeriesName = result.SeriesName ?? Path.GetFileName(Path.GetDirectoryName(args.Path)),
-                IsInMixedFolder = true,
+                SeriesName = result.SeriesName ?? (isOnlyBook ? string.Empty : Path.GetFileName(directory)),
+
+                // The cover and metadata files of the directory belong to its only book
+                IsInMixedFolder = !isOnlyBook,
             };
         }
 
-        private Book? GetBook(ItemResolveArgs args)
-        {
-            var bookFiles = args.FileSystemChildren.Where(f =>
-            {
-                var fileExtension = Path.GetExtension(f.FullName.AsSpan());
-
-                return _validExtensions.Contains(
-                    fileExtension,
-                    StringComparison.OrdinalIgnoreCase);
-            }).ToList();
-
-            // directory is only considered a book when it contains exactly one supported file
-            // other library structures with multiple books to a directory will get picked up as individual files
-            if (bookFiles.Count != 1)
-            {
-                return null;
-            }
-
-            var result = BookFileNameParser.Parse(Path.GetFileName(args.Path));
-
-            return new Book
-            {
-                Path = bookFiles[0].FullName,
-                Name = result.Name ?? string.Empty,
-                IndexNumber = result.Index,
-                ParentIndexNumber = result.ParentIndex,
-                ProductionYear = result.Year,
-                SeriesName = result.SeriesName ?? string.Empty,
-            };
-        }
+        private bool IsBook(string path)
+            => _validExtensions.Contains(Path.GetExtension(path.AsSpan()), StringComparison.OrdinalIgnoreCase);
     }
 }
