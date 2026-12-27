@@ -67,6 +67,10 @@ namespace Emby.Server.Implementations.Session
         private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, string>> _activeLiveStreamSessions
             = new(StringComparer.OrdinalIgnoreCase);
 
+        // The subtitles that were on when a session changed the audio only, by session id. They are no choice of the user
+        private readonly ConcurrentDictionary<string, (Guid ItemId, int? Index)> _leftoverSubtitles
+            = new(StringComparer.OrdinalIgnoreCase);
+
         private Timer _idleTimer;
         private Timer _inactiveTimer;
 
@@ -465,6 +469,7 @@ namespace Emby.Server.Implementations.Session
         /// <param name="session">The session.</param>
         private void RemoveNowPlayingItem(SessionInfo session)
         {
+            _leftoverSubtitles.TryRemove(session.Id, out _);
             session.NowPlayingItem = null;
             session.FullNowPlayingItem = null;
             session.PlayState = new PlayerStateInfo();
@@ -916,6 +921,8 @@ namespace Emby.Server.Implementations.Session
                 ? null
                 : GetNowPlayingItem(session, info.ItemId);
 
+            UpdateLeftoverSubtitles(session, info);
+
             await UpdateNowPlayingItem(session, info, libraryItem, !isAutomated).ConfigureAwait(false);
 
             if (!string.IsNullOrEmpty(session.DeviceId) && info.PlayMethod != PlayMethod.Transcode)
@@ -924,6 +931,7 @@ namespace Emby.Server.Implementations.Session
             }
 
             var users = GetUsers(session);
+            var ignoreSubtitles = _leftoverSubtitles.ContainsKey(session.Id);
 
             // only update saved user data on actual check-ins, not automated ones
             if (libraryItem is not null && !isAutomated)
@@ -931,7 +939,7 @@ namespace Emby.Server.Implementations.Session
                 var progressItem = GetProgressItem(libraryItem, info.MediaSourceId);
                 foreach (var user in users)
                 {
-                    OnPlaybackProgress(user, progressItem, info);
+                    OnPlaybackProgress(user, progressItem, info, ignoreSubtitles);
                 }
             }
 
@@ -968,7 +976,29 @@ namespace Emby.Server.Implementations.Session
             StartCheckTimers();
         }
 
-        private void OnPlaybackProgress(User user, BaseItem item, PlaybackProgressInfo info)
+        /// <summary>
+        /// Notes the subtitles a client keeps on after a change of the audio, until it changes them as well.
+        /// </summary>
+        private void UpdateLeftoverSubtitles(SessionInfo session, PlaybackProgressInfo info)
+        {
+            var previous = session.PlayState;
+            var isSameItem = session.NowPlayingItem is not null && session.NowPlayingItem.Id.Equals(info.ItemId);
+            if (isSameItem
+                && previous?.AudioStreamIndex is not null
+                && info.AudioStreamIndex is not null
+                && previous.AudioStreamIndex != info.AudioStreamIndex
+                && previous.SubtitleStreamIndex == info.SubtitleStreamIndex)
+            {
+                _leftoverSubtitles[session.Id] = (info.ItemId, info.SubtitleStreamIndex);
+            }
+            else if (_leftoverSubtitles.TryGetValue(session.Id, out var leftover)
+                && (!leftover.ItemId.Equals(info.ItemId) || leftover.Index != info.SubtitleStreamIndex))
+            {
+                _leftoverSubtitles.TryRemove(session.Id, out _);
+            }
+        }
+
+        private void OnPlaybackProgress(User user, BaseItem item, PlaybackProgressInfo info, bool ignoreSubtitles)
         {
             var data = _userDataManager.GetUserData(user, item);
 
@@ -987,7 +1017,7 @@ namespace Emby.Server.Implementations.Session
                 changed = true;
             }
 
-            var tracksChanged = UpdatePlaybackSettings(user, info, data);
+            var tracksChanged = UpdatePlaybackSettings(user, item, info, data, ignoreSubtitles);
             if (tracksChanged)
             {
                 changed = true;
@@ -1013,42 +1043,27 @@ namespace Emby.Server.Implementations.Session
             }
         }
 
-        private static bool UpdatePlaybackSettings(User user, PlaybackProgressInfo info, UserItemData data)
+        private bool UpdatePlaybackSettings(User user, BaseItem item, PlaybackProgressInfo info, UserItemData data, bool ignoreSubtitles)
         {
             var changed = false;
 
-            if (user.RememberAudioSelections)
+            if (!user.RememberAudioSelections && data.AudioStreamIndex.HasValue)
             {
-                if (info.AudioStreamIndex.HasValue && data.AudioStreamIndex != info.AudioStreamIndex)
-                {
-                    data.AudioStreamIndex = info.AudioStreamIndex;
-                    changed = true;
-                }
-            }
-            else
-            {
-                if (data.AudioStreamIndex.HasValue)
-                {
-                    data.AudioStreamIndex = null;
-                    changed = true;
-                }
+                data.AudioStreamIndex = null;
+                changed = true;
             }
 
-            if (user.RememberSubtitleSelections)
+            if (!user.RememberSubtitleSelections && data.SubtitleStreamIndex.HasValue)
             {
-                if (info.SubtitleStreamIndex.HasValue && data.SubtitleStreamIndex != info.SubtitleStreamIndex)
-                {
-                    data.SubtitleStreamIndex = info.SubtitleStreamIndex;
-                    changed = true;
-                }
+                data.SubtitleStreamIndex = null;
+                changed = true;
             }
-            else
+
+            var audioStreamIndex = user.RememberAudioSelections ? info.AudioStreamIndex : null;
+            var subtitleStreamIndex = user.RememberSubtitleSelections && !ignoreSubtitles ? info.SubtitleStreamIndex : null;
+            if (audioStreamIndex.HasValue || subtitleStreamIndex.HasValue)
             {
-                if (data.SubtitleStreamIndex.HasValue)
-                {
-                    data.SubtitleStreamIndex = null;
-                    changed = true;
-                }
+                changed |= _mediaSourceManager.RememberStreamSelections(item, user, data, audioStreamIndex, subtitleStreamIndex);
             }
 
             return changed;

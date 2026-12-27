@@ -62,6 +62,9 @@ namespace Emby.Server.Implementations.Library
         private readonly AsyncNonKeyedLocker _liveStreamLocker = new(1);
         private readonly JsonSerializerOptions _jsonOptions = JsonDefaults.Options;
 
+        // The selections that apply to whole series, null where there is none. Dropped whenever any user data changes
+        private readonly ConcurrentDictionary<(Guid UserId, string SeriesKey, bool Subtitles), StreamSelection> _seriesSelections = new();
+
         private IMediaSourceProvider[] _providers;
 
         public MediaSourceManager(
@@ -92,6 +95,8 @@ namespace Emby.Server.Implementations.Library
             _directoryService = directoryService;
             _mediaStreamRepository = mediaStreamRepository;
             _mediaAttachmentRepository = mediaAttachmentRepository;
+
+            _userDataManager.UserDataSaved += OnUserDataSaved;
         }
 
         public void AddParts(IEnumerable<IMediaSourceProvider> providers)
@@ -490,15 +495,73 @@ namespace Emby.Server.Implementations.Library
             return [language];
         }
 
-        private void SetDefaultSubtitleStreamIndex(MediaSourceInfo source, UserItemData userData, User user, bool allowRememberingSelection)
+        private void OnUserDataSaved(object sender, UserDataSaveEventArgs e)
+            => _seriesSelections.Clear();
+
+        /// <summary>
+        /// Gets the remembered stream of an item: its own or, for an episode, the one last selected in its series.
+        /// </summary>
+        private int? GetRememberedStreamIndex(BaseItem item, MediaSourceInfo source, UserItemData userData, User user, bool subtitles)
         {
-            if (userData is not null
-                && userData.SubtitleStreamIndex.HasValue
-                && user.RememberSubtitleSelections
-                && user.SubtitleMode != SubtitlePlaybackMode.None
-                && allowRememberingSelection)
+            if (item is not Episode episode || string.IsNullOrEmpty(episode.SeriesPresentationUniqueKey))
             {
-                var index = userData.SubtitleStreamIndex.Value;
+                return subtitles ? userData?.SubtitleStreamIndex : userData?.AudioStreamIndex;
+            }
+
+            var selection = _seriesSelections.GetOrAdd(
+                (user.Id, episode.SeriesPresentationUniqueKey, subtitles),
+                key => FindSeriesSelection(user, key.SeriesKey, key.Subtitles));
+            if (selection is null)
+            {
+                return null;
+            }
+
+            if (selection.Stream is null || selection.ItemId.Equals(item.Id))
+            {
+                return selection.Index;
+            }
+
+            return subtitles
+                ? TrackSelectionMatcher.FindSubtitle(source.MediaStreams, selection.Stream)
+                : TrackSelectionMatcher.FindAudio(source.MediaStreams, selection.Stream);
+        }
+
+        private StreamSelection FindSeriesSelection(User user, string seriesKey, bool subtitles)
+        {
+            foreach (var id in _userDataManager.GetEpisodesWithStreamSelection(user, seriesKey, subtitles))
+            {
+                var episode = _libraryManager.GetItemById(id);
+                var data = episode is null ? null : _userDataManager.GetUserData(user, episode);
+                var index = subtitles ? data?.SubtitleStreamIndex : data?.AudioStreamIndex;
+                if (index is null)
+                {
+                    continue;
+                }
+
+                if (subtitles && index == -1)
+                {
+                    return new StreamSelection(id, -1, null);
+                }
+
+                var type = subtitles ? MediaStreamType.Subtitle : MediaStreamType.Audio;
+                var stream = _mediaStreamRepository.GetMediaStreams(new MediaStreamQuery { ItemId = id })
+                    .FirstOrDefault(i => i.Type == type && i.Index == index);
+                if (stream is not null)
+                {
+                    return new StreamSelection(id, index.Value, stream);
+                }
+            }
+
+            return null;
+        }
+
+        private void SetDefaultSubtitleStreamIndex(BaseItem item, MediaSourceInfo source, UserItemData userData, User user, bool allowRememberingSelection)
+        {
+            if (user.RememberSubtitleSelections
+                && user.SubtitleMode != SubtitlePlaybackMode.None
+                && allowRememberingSelection
+                && GetRememberedStreamIndex(item, source, userData, user, true) is { } index)
+            {
                 // Make sure the saved index is still valid
                 var savedStream = source.MediaStreams.FirstOrDefault(i => i.Type == MediaStreamType.Subtitle && i.Index == index);
                 // "Only forced" rules out full tracks entirely, so a remembered one must not resurrect them.
@@ -528,11 +591,12 @@ namespace Emby.Server.Implementations.Library
             MediaStreamSelector.SetSubtitleStreamScores(source.MediaStreams, preferredSubs, user.SubtitleMode, audioLanguage);
         }
 
-        private void SetDefaultAudioStreamIndex(MediaSourceInfo source, UserItemData userData, User user, bool allowRememberingSelection, string originalLanguage)
+        private void SetDefaultAudioStreamIndex(BaseItem item, MediaSourceInfo source, UserItemData userData, User user, bool allowRememberingSelection, string originalLanguage)
         {
-            if (userData is not null && userData.AudioStreamIndex.HasValue && user.RememberAudioSelections && allowRememberingSelection)
+            if (user.RememberAudioSelections
+                && allowRememberingSelection
+                && GetRememberedStreamIndex(item, source, userData, user, false) is { } index)
             {
-                var index = userData.AudioStreamIndex.Value;
                 // Make sure the saved index is still valid
                 if (source.MediaStreams.Any(i => i.Type == MediaStreamType.Audio && i.Index == index))
                 {
@@ -600,8 +664,8 @@ namespace Emby.Server.Implementations.Library
 
                 var originalLanguage = item?.GetInheritedOriginalLanguage();
 
-                SetDefaultAudioStreamIndex(source, userData, user, allowRememberingSelection, originalLanguage);
-                SetDefaultSubtitleStreamIndex(source, userData, user, allowRememberingSelection);
+                SetDefaultAudioStreamIndex(item, source, userData, user, allowRememberingSelection, originalLanguage);
+                SetDefaultSubtitleStreamIndex(item, source, userData, user, allowRememberingSelection);
             }
             else if (mediaType == MediaType.Audio)
             {
@@ -612,6 +676,96 @@ namespace Emby.Server.Implementations.Library
                     source.DefaultAudioStreamIndex = audio.Index;
                 }
             }
+        }
+
+        /// <inheritdoc />
+        public bool RememberStreamSelections(BaseItem item, User user, UserItemData data, int? audioStreamIndex, int? subtitleStreamIndex)
+        {
+            ArgumentNullException.ThrowIfNull(item);
+            ArgumentNullException.ThrowIfNull(user);
+            ArgumentNullException.ThrowIfNull(data);
+
+            if (item.MediaType != MediaType.Video || !item.EnableRememberingTrackSelections)
+            {
+                return false;
+            }
+
+            var streams = GetMediaStreams(new MediaStreamQuery { ItemId = item.Id });
+            if (streams.Count == 0)
+            {
+                return false;
+            }
+
+            // What the item would start with, and what it would start with if nothing was remembered
+            var expected = new MediaSourceInfo { MediaStreams = streams };
+            SetDefaultAudioAndSubtitleStreamIndices(item, expected, user);
+            var automatic = new MediaSourceInfo { MediaStreams = streams };
+            var changed = false;
+
+            if (audioStreamIndex is { } audio
+                && audio != expected.DefaultAudioStreamIndex
+                && streams.Any(i => i.Type == MediaStreamType.Audio && i.Index == audio))
+            {
+                SetDefaultAudioStreamIndex(item, automatic, null, user, false, item.GetInheritedOriginalLanguage());
+                changed |= StoreSelection(item, user, data, false, audio == automatic.DefaultAudioStreamIndex ? null : audio);
+
+                // The subtitles that go with the audio now playing are no selection either
+                expected.DefaultAudioStreamIndex = audio;
+                SetDefaultSubtitleStreamIndex(item, expected, data, user, true);
+            }
+
+            if (subtitleStreamIndex is { } subtitle
+                && user.SubtitleMode != SubtitlePlaybackMode.None
+                && subtitle != (expected.DefaultSubtitleStreamIndex ?? -1)
+                && (subtitle == -1 || streams.Any(i => i.Type == MediaStreamType.Subtitle && i.Index == subtitle)))
+            {
+                automatic.DefaultAudioStreamIndex = audioStreamIndex ?? expected.DefaultAudioStreamIndex;
+                SetDefaultSubtitleStreamIndex(item, automatic, null, user, false);
+                changed |= StoreSelection(item, user, data, true, subtitle == (automatic.DefaultSubtitleStreamIndex ?? -1) ? null : subtitle);
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Stores a selection, null for none. It replaces those of all other episodes of the series.
+        /// </summary>
+        private bool StoreSelection(BaseItem item, User user, UserItemData data, bool subtitles, int? index)
+        {
+            if (item is Episode episode && !string.IsNullOrEmpty(episode.SeriesPresentationUniqueKey))
+            {
+                foreach (var id in _userDataManager.GetEpisodesWithStreamSelection(user, episode.SeriesPresentationUniqueKey, subtitles))
+                {
+                    if (id.Equals(item.Id) || _libraryManager.GetItemById(id) is not { } other)
+                    {
+                        continue;
+                    }
+
+                    var otherData = _userDataManager.GetUserData(user, other);
+                    if (otherData is not null)
+                    {
+                        SetSelection(otherData, subtitles, null);
+                        _userDataManager.SaveUserData(user, other, otherData, UserDataSaveReason.UpdateUserData, CancellationToken.None);
+                    }
+                }
+            }
+
+            return SetSelection(data, subtitles, index);
+        }
+
+        private static bool SetSelection(UserItemData data, bool subtitles, int? index)
+        {
+            var current = subtitles ? data.SubtitleStreamIndex : data.AudioStreamIndex;
+            if (subtitles)
+            {
+                data.SubtitleStreamIndex = index;
+            }
+            else
+            {
+                data.AudioStreamIndex = index;
+            }
+
+            return current != index;
         }
 
         private static IEnumerable<MediaSourceInfo> SortMediaSources(IEnumerable<MediaSourceInfo> sources, Guid preferredItemId = default)
@@ -1058,6 +1212,8 @@ namespace Emby.Server.Implementations.Library
         {
             if (dispose)
             {
+                _userDataManager.UserDataSaved -= OnUserDataSaved;
+
                 foreach (var key in _openStreams.Keys.ToList())
                 {
                     CloseLiveStream(key).GetAwaiter().GetResult();
@@ -1066,5 +1222,7 @@ namespace Emby.Server.Implementations.Library
                 _liveStreamLocker.Dispose();
             }
         }
+
+        private sealed record StreamSelection(Guid ItemId, int Index, MediaStream Stream);
     }
 }

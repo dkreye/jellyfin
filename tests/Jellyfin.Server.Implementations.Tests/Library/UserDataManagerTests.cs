@@ -68,6 +68,43 @@ public sealed class UserDataManagerTests : IDisposable
             new NoLockBehavior(NullLogger<NoLockBehavior>.Instance));
     }
 
+    [Fact]
+    public void GetEpisodesWithStreamSelection_FindsThoseOfTheUserAndSeries_LastPlayedFirst()
+    {
+        var older = Guid.NewGuid();
+        var newer = Guid.NewGuid();
+        using (var ctx = CreateDbContext())
+        {
+            var other = new User("other", "auth-provider", "reset-provider") { Id = Guid.NewGuid() };
+            ctx.Users.AddRange(_user, other);
+            Add(older, "series", _user.Id, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), 2, null);
+            Add(newer, "series", _user.Id, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), 1, -1);
+            Add(Guid.NewGuid(), "another series", _user.Id, null, 1, 1);
+            Add(Guid.NewGuid(), "series", other.Id, null, 1, 1);
+            Add(Guid.NewGuid(), "series", _user.Id, null, null, null);
+            ctx.SaveChanges();
+
+            void Add(Guid id, string series, Guid userId, DateTime? played, int? audio, int? subtitle)
+            {
+                ctx.BaseItems.Add(new BaseItemEntity { Id = id, Type = "MediaBrowser.Controller.Entities.TV.Episode", SeriesPresentationUniqueKey = series });
+                ctx.UserData.Add(new UserData
+                {
+                    ItemId = id,
+                    Item = null!,
+                    UserId = userId,
+                    User = null!,
+                    CustomDataKey = id.ToString("N"),
+                    LastPlayedDate = played,
+                    AudioStreamIndex = audio,
+                    SubtitleStreamIndex = subtitle
+                });
+            }
+        }
+
+        Assert.Equal([newer, older], _userDataManager.GetEpisodesWithStreamSelection(_user, "series", false));
+        Assert.Equal([newer], _userDataManager.GetEpisodesWithStreamSelection(_user, "series", true));
+    }
+
     private AudioBook CreateAudioBook()
     {
         // GetUserDataKeys(): ["Author-Series-0001Book Title", "<item id N>"]
