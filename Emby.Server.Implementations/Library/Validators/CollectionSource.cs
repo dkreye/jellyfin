@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Model.Entities;
@@ -60,6 +61,25 @@ public class CollectionSource
             var source = GetOrAdd(sources, movie.CollectionName);
             source.ItemIds.Add(item.Id);
             Count(source._onlineTmdbIds, movie.GetProviderId(MetadataProvider.TmdbCollection));
+        }
+    }
+
+    /// <summary>
+    /// Adds a movie or series to the collections of its tags.
+    /// </summary>
+    /// <param name="sources">The ids of the items by tag.</param>
+    /// <param name="item">The movie or series.</param>
+    public static void AddTags(IDictionary<string, HashSet<Guid>> sources, BaseItem item)
+    {
+        foreach (var tag in item.Tags.Where(i => TagCollection.TryGetName(i, out _)))
+        {
+            if (!sources.TryGetValue(tag, out var itemIds))
+            {
+                itemIds = [];
+                sources[tag] = itemIds;
+            }
+
+            itemIds.Add(item.Id);
         }
     }
 

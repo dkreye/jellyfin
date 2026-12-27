@@ -118,6 +118,27 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal("existing overview", item.Overview);
         }
 
+        [Theory]
+        [InlineData(MetadataRefreshMode.Default)]
+        [InlineData(MetadataRefreshMode.FullRefresh)]
+        public async Task RefreshWithProviders_CollectionTagGoneFromNfo_IsRemoved(MetadataRefreshMode mode)
+        {
+            var item = new Movie { Name = "Test Movie", Tags = ["dog", "topic-Hunde", "fav-Dietmar"] };
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Tags = ["fav-Dietmar", "topic-Katzen"] } });
+
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = mode },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(new HashSet<string> { "dog", "fav-Dietmar", "topic-Katzen" }, new HashSet<string>(item.Tags));
+        }
+
         [Fact]
         public async Task RefreshWithProviders_ReplaceAllMetadataWhileSaving_LocalMetadataWins()
         {

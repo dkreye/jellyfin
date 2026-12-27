@@ -62,31 +62,29 @@ public class CollectionPostScanTask : ILibraryPostScanTask
     public async Task Run(IProgress<double> progress, CancellationToken cancellationToken)
     {
         var collectionSources = new Dictionary<string, CollectionSource>();
+        var tagSources = new Dictionary<string, HashSet<Guid>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var library in _libraryManager.RootFolder.Children)
         {
             // Unlike upstream the option only is about the collections of TMDb, those named in an NFO are always made
             var includeOnline = _libraryManager.GetLibraryOptions(library).AutomaticallyAddToCollection;
 
-            AddItems(library, BaseItemKind.Movie, includeOnline, collectionSources);
-            AddItems(library, BaseItemKind.Series, false, collectionSources);
+            AddItems(library, BaseItemKind.Movie, includeOnline, collectionSources, tagSources);
+            AddItems(library, BaseItemKind.Series, false, collectionSources, tagSources);
         }
 
         var numComplete = 0;
         var count = collectionSources.Count;
 
-        if (count == 0)
-        {
-            progress.Report(100);
-            return;
-        }
-
-        var boxSets = _libraryManager.GetItemList(new InternalItemsQuery
+        var allBoxSets = _libraryManager.GetItemList(new InternalItemsQuery
         {
             IncludeItemTypes = [BaseItemKind.BoxSet],
             CollapseBoxSetItems = false,
             Recursive = true
-        });
+        }).ToLookup(i => TagCollection.IsPath(i.Path));
+        var boxSets = allBoxSets[false].ToList();
+
+        await UpdateTagCollectionsAsync(tagSources, allBoxSets[true].OfType<BoxSet>().ToList(), cancellationToken).ConfigureAwait(false);
 
         foreach (var (collectionName, source) in collectionSources)
         {
@@ -132,7 +130,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
         progress.Report(100);
     }
 
-    private void AddItems(BaseItem library, BaseItemKind kind, bool includeOnline, Dictionary<string, CollectionSource> sources)
+    private void AddItems(BaseItem library, BaseItemKind kind, bool includeOnline, Dictionary<string, CollectionSource> sources, Dictionary<string, HashSet<Guid>> tagSources)
     {
         var startIndex = 0;
         var pagesize = 1000;
@@ -155,6 +153,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
                 if (item is not Video { PrimaryVersionId: not null })
                 {
                     CollectionSource.Add(sources, item, includeOnline);
+                    CollectionSource.AddTags(tagSources, item);
                 }
             }
 
@@ -164,6 +163,54 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             }
 
             startIndex += pagesize;
+        }
+    }
+
+    private async Task UpdateTagCollectionsAsync(Dictionary<string, HashSet<Guid>> sources, List<BoxSet> boxSets, CancellationToken cancellationToken)
+    {
+        foreach (var (tag, itemIds) in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var folderName = _fileSystem.GetValidFilename(tag) + TagCollection.PathSuffix;
+            try
+            {
+                TagCollection.TryGetName(tag, out var name);
+                var boxSet = boxSets.FirstOrDefault(i => string.Equals(Path.GetFileName(i.Path), folderName, StringComparison.OrdinalIgnoreCase));
+                if (boxSet is null)
+                {
+                    boxSet = await _collectionManager.CreateCollectionAsync(new CollectionCreationOptions { Name = name, FolderName = folderName }).ConfigureAwait(false);
+                }
+                else
+                {
+                    boxSets.Remove(boxSet);
+
+                    if (!boxSet.IsLocked && !string.Equals(boxSet.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        boxSet.Name = name;
+                        await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    // An item leaves the collection with its tag
+                    var staleIds = boxSet.GetLinkedChildren().Select(i => i.Id).Where(i => !itemIds.Contains(i)).ToList();
+                    if (staleIds.Count > 0)
+                    {
+                        await _collectionManager.RemoveFromCollectionAsync(boxSet.Id, staleIds).ConfigureAwait(false);
+                    }
+                }
+
+                await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error refreshing the collection of tag {Tag}", tag);
+            }
+        }
+
+        foreach (var boxSet in boxSets)
+        {
+            _logger.LogInformation("Deleting collection {Name}, its tag is not used any more", boxSet.Name);
+            _libraryManager.DeleteItem(boxSet, new DeleteOptions { DeleteFileLocation = true });
         }
     }
 

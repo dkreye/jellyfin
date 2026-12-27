@@ -13,6 +13,7 @@ using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using Jellyfin.Server.Implementations.Extensions;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Querying;
@@ -168,7 +169,8 @@ public sealed partial class BaseItemRepository
             .Where(lc => lc.ChildType == Database.Implementations.Entities.LinkedChildType.Manual
                 && currentIds.Contains(lc.ChildId))
             .Join(
-                context.BaseItems.Where(bs => bs.Type == boxSetTypeName),
+                // Items are not replaced by the collections of their tags
+                context.BaseItems.Where(bs => bs.Type == boxSetTypeName && (bs.Path == null || !bs.Path.EndsWith(TagCollection.PathSuffix))),
                 lc => lc.ParentId,
                 bs => bs.Id,
                 (lc, bs) => new { lc.ChildId, lc.ParentId });
@@ -204,7 +206,8 @@ public sealed partial class BaseItemRepository
             .Where(lc => lc.ChildType == Database.Implementations.Entities.LinkedChildType.Manual
                 && currentIds.Contains(lc.ChildId))
             .Join(
-                context.BaseItems.Where(bs => bs.Type == boxSetTypeName),
+                // Items are not replaced by the collections of their tags
+                context.BaseItems.Where(bs => bs.Type == boxSetTypeName && (bs.Path == null || !bs.Path.EndsWith(TagCollection.PathSuffix))),
                 lc => lc.ParentId,
                 bs => bs.Id,
                 (lc, bs) => new { lc.ChildId, lc.ParentId });
