@@ -17,14 +17,11 @@ jobs:
           PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; ORIG=jellyfin/jellyfin:12.4
           docker pull -q $PLUS; docker pull -q $ORIG
           sudo mkdir -p /b/media /b/config /b/cache; sudo chown -R $USER /b
-          sudo python3 bench/gen.py /b/media
+          sudo python3 bench/gentag.py /b/media
           docker network create --internal inner
-          start() { docker rm -f jf >/dev/null 2>&1 || true; docker run -d --name jf --network inner $3 -v /b/$2:/config -v /b/cache:/cache -v /b/media:/media:ro $1 >/dev/null; IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf); }
-          start $PLUS config ""
-          python3 bench/bench.py http://$IP:8096 setup
-          docker stop -t 60 jf >/dev/null; sudo cp -a /b/config /b/config2
-          for v in PLUS; do
-            [ $v = PLUS ] && start $PLUS config "--cpus 1" || start $ORIG config2 "--cpus 1"
-            echo "===== $v"; python3 bench/bench.py http://$IP:8096 run || { docker logs jf | tail -50; exit 1; }
-          done
-          ls -la /b/config/data/*.db
+          docker run -d --name jf --network inner -v /b/config:/config -v /b/cache:/cache -v /b/media:/media:ro $PLUS >/dev/null
+          IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf)
+          python3 bench/tag.py http://$IP:8096 setup
+          sudo python3 bench/gentag.py /b/media 2
+          python3 bench/tag.py http://$IP:8096 run
+          docker logs jf 2>&1 | grep -iE -A6 "ERR|collection" | tail -60 || true
