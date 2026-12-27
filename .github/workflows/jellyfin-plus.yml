@@ -1,0 +1,67 @@
+name: Jellyfin+
+on:
+  push:
+    branches:
+      - jellyfin-plus
+  workflow_dispatch:
+
+env:
+  JELLYFIN_VERSION: "12.4"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test
+        run: |
+          # Alle Testprojekte durchlaufen, danach bei einem Fehler abbrechen: dann entsteht kein Image
+          failed=0
+          for t in tests/*/*.csproj; do
+            dotnet test "$t" --configuration Release --verbosity minimal || failed=1
+          done
+          exit $failed
+
+      - name: Publish server
+        run: >
+          dotnet publish Jellyfin.Server --arch x64 --configuration Release
+          --output plus/server --self-contained
+          -p:DebugSymbols=false -p:DebugType=none
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/jellyfin-web
+          ref: jellyfin-plus
+          path: web
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version-file: web/.nvmrc
+
+      - name: Build web client
+        working-directory: web
+        run: |
+          npm ci --no-audit
+          npm run build:check
+          npm test
+          # Die Version steht in der Übersicht, und der Browser verwirft damit einmalig seinen alten Zwischenspeicher
+          JELLYFIN_VERSION="${JELLYFIN_VERSION}-plus" npm run build:production
+          mv dist ../plus/web
+
+      - name: Build and push image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${JELLYFIN_VERSION}-plus"
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build --build-arg JELLYFIN_VERSION="$JELLYFIN_VERSION" -t "$image" plus
+          docker push "$image"
