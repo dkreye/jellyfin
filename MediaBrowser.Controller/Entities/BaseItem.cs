@@ -639,6 +639,13 @@ namespace MediaBrowser.Controller.Entities
         public IReadOnlyList<ItemRating> Ratings { get; set; }
 
         /// <summary>
+        /// Gets the "userrating" of the NFO. Null when there is none.
+        /// </summary>
+        /// <value>The rating, 0-10.</value>
+        [JsonIgnore]
+        public double? NfoRating => Ratings?.FirstOrDefault(i => i.Source == ItemRating.NfoSource)?.Value;
+
+        /// <summary>
         /// Gets or sets the date the online ratings were last fetched.
         /// </summary>
         /// <value>The date of the last fetch.</value>

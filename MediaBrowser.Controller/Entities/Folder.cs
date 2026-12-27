@@ -1511,9 +1511,15 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
+            if (request.MinNfoRating.HasValue || request.MaxNfoRating.HasValue)
+            {
+                return false;
+            }
+
             if (request.OrderBy.Any(o =>
                 o.OrderBy == ItemSortBy.CommunityRating ||
                 o.OrderBy == ItemSortBy.UserRating ||
+                o.OrderBy == ItemSortBy.NfoRating ||
                 o.OrderBy == ItemSortBy.CriticRating ||
                 o.OrderBy == ItemSortBy.Runtime))
             {

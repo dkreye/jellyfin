@@ -523,6 +523,11 @@ public sealed partial class BaseItemRepository
             baseQuery = baseQuery.Where(e => ratedIds.Contains(e.Id));
         }
 
+        if (filter.MinNfoRating.HasValue || filter.MaxNfoRating.HasValue)
+        {
+            baseQuery = baseQuery.Where(NfoRatingQuery.IsBetween(filter.MinNfoRating ?? 0, filter.MaxNfoRating ?? 10));
+        }
+
         if (filter.IsLiked.HasValue)
         {
             var likedIds = context.UserData

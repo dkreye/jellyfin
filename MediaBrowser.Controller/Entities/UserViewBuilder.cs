@@ -784,6 +784,15 @@ namespace MediaBrowser.Controller.Entities
                 }
             }
 
+            if (query.MinNfoRating.HasValue || query.MaxNfoRating.HasValue)
+            {
+                var rating = item.NfoRating;
+                if (rating is null || rating < query.MinNfoRating || rating > query.MaxNfoRating)
+                {
+                    return false;
+                }
+            }
+
             if (query.MinCriticRating.HasValue)
             {
                 var val = query.MinCriticRating.Value;

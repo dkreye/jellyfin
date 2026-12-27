@@ -169,6 +169,8 @@ public class ItemsController : BaseJellyfinApiController
     /// <param name="enableImages">Optional, include image information in output.</param>
     /// <param name="minUserRating">Optional filter by the lowest rating given by the user, 0-10.</param>
     /// <param name="maxUserRating">Optional filter by the highest rating given by the user, 0-10.</param>
+    /// <param name="minNfoRating">Optional filter by the lowest "userrating" of the NFO, 0-10.</param>
+    /// <param name="maxNfoRating">Optional filter by the highest "userrating" of the NFO, 0-10.</param>
     /// <returns>A <see cref="QueryResult{BaseItemDto}"/> with the items.</returns>
     [HttpGet("Items")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -262,7 +264,9 @@ public class ItemsController : BaseJellyfinApiController
         [FromQuery] bool enableTotalRecordCount = true,
         [FromQuery] bool? enableImages = true,
         [FromQuery] double? minUserRating = null,
-        [FromQuery] double? maxUserRating = null)
+        [FromQuery] double? maxUserRating = null,
+        [FromQuery] double? minNfoRating = null,
+        [FromQuery] double? maxNfoRating = null)
     {
         var isApiKey = User.GetIsApiKey();
         // if api key is used (auth.IsApiKey == true), then `user` will be null throughout this method
@@ -456,6 +460,8 @@ public class ItemsController : BaseJellyfinApiController
             MinCriticRating = minCriticRating,
             MinUserRating = minUserRating,
             MaxUserRating = maxUserRating,
+            MinNfoRating = minNfoRating,
+            MaxNfoRating = maxNfoRating,
             ParentId = parentId ?? Guid.Empty,
             IndexNumber = indexNumber,
             ParentIndexNumber = parentIndexNumber,
