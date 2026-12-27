@@ -47,24 +47,12 @@ def show(when):
 def nfo(p,t): open('/b/media/'+p,'w').write(t)
 av=req('GET','/Libraries/AvailableOptions',{'libraryContentType':'homevideos','isNewLibrary':'true'})
 print('Reader',av.get('MetadataReaders'),'Saver',av.get('MetadataSavers'))
-for embedded in (False,True):
-  for order in (None,[],['Nfo']):
-    for dis in ([],['Nfo']):
-      if dis and order: continue
-      print('######## eingebettete Titel',embedded,'Reihenfolge',order,'deaktiviert',dis)
-      for f,t in (('Heim/flach.nfo','Flach'),('Heim/Urlaub/ordner.nfo','Ordner'),('Heim/Einzel/datei.nfo','Einzel')):
-        nfo(f,'<movie><title>NFO %s</title><sorttitle>Sort %s</sorttitle><plot>Inhalt %s</plot><year>2001</year><tag>T</tag><genre>G</genre><actor><name>P</name></actor></movie>'%(t,t,t))
-      for v in req('GET','/Library/VirtualFolders'): req('DELETE','/Library/VirtualFolders',{'name':v['Name'],'refreshLibrary':'false'})
-      o={'Enabled':True,'PathInfos':[{'Path':'/media/Heim'}],'EnableRealtimeMonitor':False,'EnableEmbeddedTitles':embedded,'DisabledLocalMetadataReaders':dis}
-      if order is not None: o['LocalMetadataReaderOrder']=order
-      req('POST','/Library/VirtualFolders',{'name':'H','collectionType':'homevideos','refreshLibrary':'false'},{'LibraryOptions':o})
-      scan(); time.sleep(4); show('erster Scan')
-      if order==['Nfo']:
-        time.sleep(3)
-        for f in ('Heim/flach.nfo','Heim/Urlaub/ordner.nfo','Heim/Einzel/datei.nfo'):
-          nfo(f,open('/b/media/'+f).read().replace('NFO','NEU').replace('Sort ','SortNeu ').replace('Inhalt','InhaltNeu'))
-        nfo('Heim/ohne.nfo','<movie><title>NFO spaeter</title><plot>Inhalt spaeter</plot></movie>')
-        scan(); time.sleep(4); show('nach NFO-Aenderung (ohne.nfo neu)')
-        os.remove('/b/media/Heim/ohne.nfo')
-        nfo('Heim/flach.nfo','<video><title>Andere Wurzel</title><plot>Inhalt andere Wurzel</plot></video>')
-        scan(); time.sleep(4); show('Wurzel <video>')
+
+def user(t): return '<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<movie>\n  <plot><![CDATA[%s Zeile 1\nZeile 2 <b>&]]></plot>\n  <outline>"VfL Osnabrück geht ab wie Achterbahn": Kurztext</outline>\n  <title>%s - VfL Osnabrück geht ab wie Achterbahn - Funpark Bremer Brücke (02.09.2026)</title>\n  <year>2026</year>\n  <premiered>2026-09-02</premiered>\n</movie>\n'%(t,t)
+def put(p,t,dt):
+    nfo(p,t); os.utime('/b/media/'+p,(time.time()+dt,)*2)
+put('Heim/flach.nfo',user('Choreo'),-3600)
+req('POST','/Library/VirtualFolders',{'name':'H','collectionType':'homevideos','refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/Heim'}],'EnableRealtimeMonitor':False}})
+scan(); time.sleep(4); show('erster Scan')
+put('Heim/flach.nfo',user('Neu'),180); put('Heim/ohne.nfo',user('Spaeter neu'),180); put('Heim/Urlaub/ordner.nfo',user('Spaeter alt'),-3600)
+scan(); time.sleep(4); show('nach Aenderung: flach geaendert, ohne = neue NFO mit neuem Datum, ordner = neue NFO mit altem Datum')
