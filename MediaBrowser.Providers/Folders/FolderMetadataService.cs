@@ -1,4 +1,8 @@
+using System;
+using System.Threading;
+using System.Threading.Tasks;
 using MediaBrowser.Controller.Configuration;
+using MediaBrowser.Controller.Drawing;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
@@ -15,6 +19,8 @@ namespace MediaBrowser.Providers.Folders;
 /// </summary>
 public class FolderMetadataService : MetadataService<Folder, ItemLookupInfo>
 {
+    private readonly IImageProcessor _imageProcessor;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FolderMetadataService"/> class.
     /// </summary>
@@ -25,6 +31,7 @@ public class FolderMetadataService : MetadataService<Folder, ItemLookupInfo>
     /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
     /// <param name="externalDataManager">Instance of the <see cref="IExternalDataManager"/> interface.</param>
     /// <param name="itemRepository">Instance of the <see cref="IItemRepository"/> interface.</param>
+    /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
     public FolderMetadataService(
         IServerConfigurationManager serverConfigurationManager,
         ILogger<FolderMetadataService> logger,
@@ -32,12 +39,38 @@ public class FolderMetadataService : MetadataService<Folder, ItemLookupInfo>
         IFileSystem fileSystem,
         ILibraryManager libraryManager,
         IExternalDataManager externalDataManager,
-        IItemRepository itemRepository)
+        IItemRepository itemRepository,
+        IImageProcessor imageProcessor)
         : base(serverConfigurationManager, logger, providerManager, fileSystem, libraryManager, externalDataManager, itemRepository)
     {
+        _imageProcessor = imageProcessor;
     }
 
     /// <inheritdoc />
     // Make sure the type-specific services get picked first
     public override int Order => 10;
+
+    /// <inheritdoc />
+    public override async Task<ItemUpdateType> RefreshMetadata(BaseItem item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
+    {
+        var updateType = await base.RefreshMetadata(item, refreshOptions, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            if (await FolderCover.UpdateAsync(LibraryManager, _imageProcessor, item, cancellationToken).ConfigureAwait(false))
+            {
+                updateType |= ItemUpdateType.ImageUpdate;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error updating the cover of folder {Path}", item.Path);
+        }
+
+        return updateType;
+    }
 }

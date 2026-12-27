@@ -7,6 +7,7 @@ using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
+using MediaBrowser.Providers.Folders;
 
 namespace Emby.Server.Implementations.Images
 {
@@ -20,6 +21,12 @@ namespace Emby.Server.Implementations.Images
         protected override bool Supports(BaseItem item)
         {
             if (item is PhotoAlbum || item is MusicAlbum)
+            {
+                return false;
+            }
+
+            // These get a collage, see FolderCover
+            if (FolderCover.GetTitleKinds(LibraryManager, item).Count > 0)
             {
                 return false;
             }
