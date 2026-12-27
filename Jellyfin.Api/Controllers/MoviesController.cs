@@ -11,7 +11,6 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
@@ -93,14 +92,14 @@ public class MoviesController : BaseJellyfinApiController
     }
 
     /// <summary>
-    /// Gets all editions of a movie: the movies of the same library sharing its TMDb or IMDb id.
+    /// Gets all editions of a movie or series: the titles of its kind in the same library sharing its TMDb, IMDb or TVDB id.
     /// </summary>
-    /// <param name="itemId">The movie id.</param>
+    /// <param name="itemId">The id of the movie or series.</param>
     /// <param name="userId">Optional. Filter by user id, and attach user data.</param>
     /// <param name="fields">Optional. The fields to return.</param>
     /// <response code="200">Editions returned, the requested movie included, the standard edition first.</response>
-    /// <response code="404">Movie not found.</response>
-    /// <returns>The editions of the movie.</returns>
+    /// <response code="404">Movie or series not found.</response>
+    /// <returns>The editions of the movie or series.</returns>
     [HttpGet("{itemId}/Editions")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -113,38 +112,37 @@ public class MoviesController : BaseJellyfinApiController
         var user = userId.IsNullOrEmpty()
             ? null
             : _userManager.GetUserById(userId.Value);
-        var movie = _libraryManager.GetItemById<Movie>(itemId, user);
-        if (movie is null)
+        var item = _libraryManager.GetItemById<BaseItem>(itemId, user);
+        if (item is not IHasEdition)
         {
             return NotFound();
         }
 
         var dtoOptions = new DtoOptions { Fields = fields };
         var providerIds = new Dictionary<string, string>();
-        foreach (var provider in new[] { MediaBrowser.Model.Entities.MetadataProvider.Tmdb, MediaBrowser.Model.Entities.MetadataProvider.Imdb })
+        foreach (var provider in new[] { MediaBrowser.Model.Entities.MetadataProvider.Tmdb, MediaBrowser.Model.Entities.MetadataProvider.Imdb, MediaBrowser.Model.Entities.MetadataProvider.Tvdb })
         {
-            if (movie.TryGetProviderId(provider, out var id))
+            if (item.TryGetProviderId(provider, out var id))
             {
                 providerIds[provider.ToString()] = id;
             }
         }
 
-        IReadOnlyList<BaseItem> editions = [movie];
-        var libraries = _libraryManager.GetCollectionFolders(movie).ToList<BaseItem>();
+        IReadOnlyList<BaseItem> editions = [item];
+        var libraries = _libraryManager.GetCollectionFolders(item).ToList<BaseItem>();
         if (providerIds.Count > 0 && libraries.Count > 0)
         {
             var query = new InternalItemsQuery(user)
             {
-                IncludeItemTypes = [BaseItemKind.Movie],
+                IncludeItemTypes = [item.GetBaseItemKind()],
                 HasAnyProviderId = providerIds,
                 Recursive = true,
                 DtoOptions = dtoOptions
             };
             editions = _libraryManager.GetItemList(query, libraries)
-                .OfType<Movie>()
-                .OrderBy(i => !string.IsNullOrEmpty(i.Edition))
-                .ThenBy(i => i.Edition, StringComparer.OrdinalIgnoreCase)
-                .ToList<BaseItem>();
+                .OrderBy(i => !string.IsNullOrEmpty(((IHasEdition)i).Edition))
+                .ThenBy(i => ((IHasEdition)i).Edition, StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         return new QueryResult<BaseItemDto>(_dtoService.GetBaseItemDtos(editions, dtoOptions, user));

@@ -6,7 +6,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
@@ -20,7 +19,7 @@ namespace MediaBrowser.Controller.Entities.Movies
     /// <summary>
     /// Class Movie.
     /// </summary>
-    public partial class Movie : Video, IHasSpecialFeatures, IHasTrailers, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping, IHasNfoCollections
+    public class Movie : Video, IHasSpecialFeatures, IHasTrailers, IHasLookupInfo<MovieInfo>, ISupportsBoxSetGrouping, IHasNfoCollections, IHasEdition
     {
         /// <inheritdoc />
         [JsonIgnore]
@@ -122,14 +121,8 @@ namespace MediaBrowser.Controller.Entities.Movies
             }
         }
 
-        /// <summary>
-        /// Gets or sets the edition, e.g. "Director's Cut". Null for the standard edition.
-        /// </summary>
-        /// <value>The edition.</value>
+        /// <inheritdoc />
         public string Edition { get; set; }
-
-        [GeneratedRegex(@"\{edition-([^}]+)\}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-        private static partial Regex EditionRegex();
 
         /// <summary>
         /// Reads the edition from an "{edition-X}" tag in the file name or, outside of mixed folders, the folder name.
@@ -142,14 +135,8 @@ namespace MediaBrowser.Controller.Entities.Movies
                 return null;
             }
 
-            var match = EditionRegex().Match(System.IO.Path.GetFileName(Path));
-            if (!match.Success && !IsInMixedFolder)
-            {
-                match = EditionRegex().Match(System.IO.Path.GetFileName(ContainingFolderPath) ?? string.Empty);
-            }
-
-            var edition = match.Success ? match.Groups[1].Value.Trim() : null;
-            return string.IsNullOrEmpty(edition) ? null : edition;
+            return IHasEdition.ReadTag(System.IO.Path.GetFileName(Path))
+                ?? (IsInMixedFolder ? null : IHasEdition.ReadTag(System.IO.Path.GetFileName(ContainingFolderPath)));
         }
 
         public override double GetDefaultPrimaryImageAspectRatio()

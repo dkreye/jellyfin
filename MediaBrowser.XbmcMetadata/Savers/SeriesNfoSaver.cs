@@ -86,6 +86,11 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 writer.WriteElementString("status", series.Status.Value.ToString());
             }
 
+            if (!string.IsNullOrEmpty(series.Edition))
+            {
+                writer.WriteElementString("edition", series.Edition);
+            }
+
             WriteSets(writer, IHasNfoCollections.Get(series));
         }
 
@@ -103,6 +108,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             yield return "episode";
             yield return "status";
             yield return "displayorder";
+            yield return "edition";
 
             // Tags that are not listed are kept as they are in the file
             if (item is Series { CollectionNames.Length: > 0 })

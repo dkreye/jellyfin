@@ -24,7 +24,7 @@ namespace MediaBrowser.Controller.Entities.TV
     /// <summary>
     /// Class Series.
     /// </summary>
-    public class Series : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<SeriesInfo>, IMetadataContainer, ISupportsBoxSetGrouping, IHasNfoCollections
+    public class Series : Folder, IHasTrailers, IHasDisplayOrder, IHasLookupInfo<SeriesInfo>, IMetadataContainer, ISupportsBoxSetGrouping, IHasNfoCollections, IHasEdition
     {
         public Series()
         {
@@ -74,6 +74,13 @@ namespace MediaBrowser.Controller.Entities.TV
         /// <inheritdoc />
         public Dictionary<string, string> CollectionTmdbIds { get; set; }
 
+        /// <inheritdoc />
+        public string Edition { get; set; }
+
+        /// <inheritdoc />
+        public string GetEditionFromPath()
+            => IHasEdition.ReadTag(System.IO.Path.GetFileName(Path));
+
         public override double GetDefaultPrimaryImageAspectRatio()
         {
             double value = 2;
@@ -96,6 +103,12 @@ namespace MediaBrowser.Controller.Entities.TV
 
                 if (!string.IsNullOrEmpty(groupingKey))
                 {
+                    // Folders of one series are merged, its editions are not
+                    if (!string.IsNullOrEmpty(Edition))
+                    {
+                        groupingKey += "-edition-" + Edition.ToLowerInvariant();
+                    }
+
                     return AddLibrariesToPresentationUniqueKey(groupingKey);
                 }
             }
