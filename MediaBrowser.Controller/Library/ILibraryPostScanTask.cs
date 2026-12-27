@@ -10,6 +10,11 @@ namespace MediaBrowser.Controller.Library
     public interface ILibraryPostScanTask
     {
         /// <summary>
+        /// Gets a value indicating whether the task also runs after the refresh of a single library.
+        /// </summary>
+        bool RunAfterLibraryRefresh => false;
+
+        /// <summary>
         /// Runs the specified progress.
         /// </summary>
         /// <param name="progress">The progress.</param>

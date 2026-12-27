@@ -168,6 +168,13 @@ namespace MediaBrowser.Controller.Library
         Task ValidateMediaLibrary(IProgress<double> progress, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Runs the post scan tasks that are also due after the refresh of a single library.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>Task.</returns>
+        Task RunLibraryRefreshTasks(CancellationToken cancellationToken);
+
+        /// <summary>
         /// Reloads the root media folder.
         /// </summary>
         /// <param name="cancellationToken">The cancellation token.</param>

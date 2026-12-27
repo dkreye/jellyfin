@@ -488,6 +488,51 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal(ItemCount - 1, processed.Count);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task QueueRefresh_Libraries_RunsTheirTasksOnceAtTheEnd(bool isLibrary)
+        {
+            var queued = Enumerable.Range(0, 3).Select(_ => Guid.NewGuid()).ToArray();
+            var last = Guid.NewGuid();
+            using var allQueued = new ManualResetEventSlim(false);
+            var lastProcessed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            var libraryManager = new Mock<ILibraryManager>();
+            libraryManager.Setup(i => i.GetItemById(It.IsAny<Guid>()))
+                .Returns((Guid id) =>
+                {
+                    // Hold the first entry until the whole batch is queued.
+                    allQueued.Wait(TimeSpan.FromSeconds(30));
+                    if (id.Equals(last))
+                    {
+                        lastProcessed.TrySetResult();
+                        return null;
+                    }
+
+                    return isLibrary ? new CollectionFolder { Id = id } : null;
+                });
+
+            using var providerManager = GetProviderManager(libraryManager: libraryManager.Object);
+
+            var options = new MetadataRefreshOptions(Mock.Of<IDirectoryService>());
+            foreach (var id in queued)
+            {
+                providerManager.QueueRefresh(id, options, RefreshPriority.High);
+            }
+
+            providerManager.QueueRefresh(last, options, RefreshPriority.Low);
+            allQueued.Set();
+
+            await lastProcessed.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+            while (providerManager.GetRefreshQueue().Count > 0)
+            {
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            }
+
+            libraryManager.Verify(i => i.RunLibraryRefreshTasks(It.IsAny<CancellationToken>()), isLibrary ? Times.Once() : Times.Never());
+        }
+
         private static void GetMetadataProviders_CanRefreshMetadata_Tester(
             string providerType,
             bool expected,

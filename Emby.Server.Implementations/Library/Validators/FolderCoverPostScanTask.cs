@@ -37,6 +37,9 @@ public class FolderCoverPostScanTask : ILibraryPostScanTask
     }
 
     /// <inheritdoc />
+    public bool RunAfterLibraryRefresh => true;
+
+    /// <inheritdoc />
     public async Task Run(IProgress<double> progress, CancellationToken cancellationToken)
     {
         var folders = _libraryManager.GetItemList(new InternalItemsQuery

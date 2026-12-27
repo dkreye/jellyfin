@@ -50,6 +50,9 @@ public class CollectionPostScanTask : ILibraryPostScanTask
         _logger = logger;
     }
 
+    /// <inheritdoc />
+    public bool RunAfterLibraryRefresh => true;
+
     /// <summary>
     /// Runs the specified progress.
     /// </summary>
