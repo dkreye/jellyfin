@@ -83,6 +83,38 @@ public class CollectionSource
         }
     }
 
+    /// <summary>
+    /// Gets the collections items have to leave, as their NFO does not name them any more.
+    /// </summary>
+    /// <param name="sources">The collections by name, with all their items.</param>
+    /// <param name="items">The items that have left collections.</param>
+    /// <returns>The ids of the items to remove, by name of the collection.</returns>
+    public static IReadOnlyDictionary<string, HashSet<Guid>> GetFormer(IReadOnlyDictionary<string, CollectionSource> sources, IEnumerable<BaseItem> items)
+    {
+        var former = new Dictionary<string, HashSet<Guid>>();
+        foreach (var item in items)
+        {
+            foreach (var name in (item as IHasNfoCollections)?.FormerCollectionNames ?? [])
+            {
+                // TMDb may still name it
+                if (sources.TryGetValue(name, out var source) && source.ItemIds.Contains(item.Id))
+                {
+                    continue;
+                }
+
+                if (!former.TryGetValue(name, out var itemIds))
+                {
+                    itemIds = [];
+                    former[name] = itemIds;
+                }
+
+                itemIds.Add(item.Id);
+            }
+        }
+
+        return former;
+    }
+
     private static CollectionSource GetOrAdd(IDictionary<string, CollectionSource> sources, string name)
     {
         if (!sources.TryGetValue(name, out var source))

@@ -17,6 +17,7 @@ using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Providers.Manager;
+using MediaBrowser.Providers.Movies;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -137,6 +138,40 @@ namespace Jellyfin.Providers.Tests.Manager
                 [local.Object]).ConfigureAwait(true);
 
             Assert.Equal(new HashSet<string> { "dog", "fav-Dietmar", "topic-Katzen" }, new HashSet<string>(item.Tags));
+        }
+
+        [Theory]
+        [InlineData(MetadataRefreshMode.Default, true, new[] { "B", "C" }, new[] { "A" }, new[] { "B", "C" })]
+        [InlineData(MetadataRefreshMode.FullRefresh, true, new[] { "B", "C" }, new[] { "A" }, new[] { "B", "C" })]
+        [InlineData(MetadataRefreshMode.Default, true, new string[0], new[] { "A", "B" }, new string[0])]
+        [InlineData(MetadataRefreshMode.FullRefresh, true, new string[0], new[] { "A", "B" }, new string[0])]
+        [InlineData(MetadataRefreshMode.Default, false, new string[0], new string[0], new[] { "A", "B" })]
+        public async Task RefreshWithProviders_SetGoneFromNfo_IsNoted(MetadataRefreshMode mode, bool completelyRead, string[] sets, string[] former, string[] remaining)
+        {
+            var item = new Movie { Name = "Test Movie" };
+            item.AddCollectionName("A", "1");
+            item.AddCollectionName("B");
+
+            var nfo = new Movie { CollectionTmdbIds = completelyRead ? [] : null };
+            foreach (var set in sets)
+            {
+                nfo.AddCollectionName(set);
+            }
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = nfo });
+
+            await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = mode },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(former, item.FormerCollectionNames);
+            Assert.Equal(remaining, item.CollectionNames);
+            Assert.Equal(remaining.Length == 0 ? null : remaining[0], item.CollectionName);
         }
 
         [Fact]
@@ -550,6 +585,28 @@ namespace Jellyfin.Providers.Tests.Manager
                 ICollection<IMetadataProvider> providers,
                 bool isSavingMetadata = false)
                 => RefreshWithProviders(metadata, id, options, providers, ImageProvider, isSavingMetadata, CancellationToken.None);
+        }
+
+        private sealed class TestMovieMetadataService : MovieMetadataService
+        {
+            public TestMovieMetadataService()
+                : base(
+                    Mock.Of<IServerConfigurationManager>(),
+                    NullLogger<MovieMetadataService>.Instance,
+                    Mock.Of<IProviderManager>(),
+                    Mock.Of<IFileSystem>(),
+                    Mock.Of<ILibraryManager>(),
+                    Mock.Of<IExternalDataManager>(),
+                    Mock.Of<IItemRepository>())
+            {
+            }
+
+            public Task<RefreshResult> RefreshWithProvidersInternal(
+                MetadataResult<Movie> metadata,
+                MovieInfo id,
+                MetadataRefreshOptions options,
+                ICollection<IMetadataProvider> providers)
+                => RefreshWithProviders(metadata, id, options, providers, ImageProvider, false, CancellationToken.None);
         }
 
         private sealed class TestItemMetadataService : MetadataService<TestItem, ItemLookupInfo>

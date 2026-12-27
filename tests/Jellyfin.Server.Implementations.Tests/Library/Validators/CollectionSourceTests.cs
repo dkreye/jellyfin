@@ -99,6 +99,21 @@ public class CollectionSourceTests
         Assert.Equal([movie.Id], sources["fav-Dietmar"]);
     }
 
+    [Fact]
+    public void GetFormer_LeavesOutCollectionsNamedElsewhere()
+    {
+        var left = Nfo(("Kept", null));
+        left.FormerCollectionNames = ["Left"];
+        var stillOnline = new Movie { Id = Guid.NewGuid(), CollectionName = "Left", FormerCollectionNames = ["Left"] };
+        CollectionSource.Add(_sources, left, true);
+        CollectionSource.Add(_sources, stillOnline, true);
+
+        var former = Assert.Single(CollectionSource.GetFormer(_sources, [left, stillOnline]));
+
+        Assert.Equal("Left", former.Key);
+        Assert.Equal([left.Id], former.Value);
+    }
+
     private static Movie Nfo(params (string Name, string? TmdbId)[] sets)
     {
         var movie = new Movie { Id = Guid.NewGuid() };

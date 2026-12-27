@@ -75,6 +75,9 @@ namespace MediaBrowser.Controller.Entities.TV
         public Dictionary<string, string> CollectionTmdbIds { get; set; }
 
         /// <inheritdoc />
+        public string[] FormerCollectionNames { get; set; } = [];
+
+        /// <inheritdoc />
         public string Edition { get; set; }
 
         /// <inheritdoc />
