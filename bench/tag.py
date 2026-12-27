@@ -38,15 +38,17 @@ def scan():
 
 def show(when):
     print('=====',when)
-    cs=req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','Fields':'Path,ChildCount','SortBy':'SortName'})['Items']
-    print(len(cs),'Sammlungen,',sum(1 for c in cs if not c['ImageTags'].get('Primary')),'ohne Cover')
-    for c in [c for c in cs if '[tag]' in c.get('Path','')]+cs[-3:]:
-        t=c['ImageTags'].get('Primary'); n=len(req('GET','/Items/%s/Images/Primary'%c['Id'])) if t else 0
-        print(c['Name'],'|',c.get('Path'),'| Titel',c.get('ChildCount'),'| Cover',t,n,'Byte')
+    for c in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']:
+        k=req('GET','/Items',{'userId':uid,'ParentId':c['Id']})['Items']
+        print(c['Name'],'|',', '.join(sorted(x['Name'] for x in k)),'| Cover',bool(c['ImageTags'].get('Primary')))
 if mode=='setup':
-    for n,ct in [('Filme','movies'),('Kurzfilme','movies'),('Fan-Edits','movies'),('Serien','tvshows')]:
+    for n,ct in [('Filme','movies'),('Serien','tvshows')]:
         off=[{'Type':x,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for x in ['Movie','Series','Season','Episode']]
         req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
-    scan(); time.sleep(30); show('nach dem ersten Scan')
+    scan(); time.sleep(10)
+    ids={x['Name']:x['Id'] for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie,Series'})['Items']}
+    req('POST','/Collections',{'name':'Von Hand','ids':ids['Film 1']+','+ids['Film 5']}); req('POST','/Collections',{'name':'Leer von Hand'})
+    b=[c for c in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet'})['Items'] if c['Name']=='Bleibt'][0]['Id']
+    req('POST','/Collections/%s/Items'%b,{'ids':ids['Film 5']}); time.sleep(70); show('vorher')
 else:
-    scan(); time.sleep(5); show('5 s nach dem Scan'); time.sleep(60); show('65 s nach dem Scan')
+    scan(); time.sleep(10); show('nach dem Scan'); scan(); time.sleep(5); show('nach noch einem Scan')
