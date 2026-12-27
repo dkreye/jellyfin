@@ -721,6 +721,64 @@ public class LibraryController : BaseJellyfinApiController
     }
 
     /// <summary>
+    /// Gets the collections that contain an item together with all their items and the libraries these belong to.
+    /// </summary>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="userId">Optional. Filter by user id, and attach user data.</param>
+    /// <param name="fields">Optional. Specify additional fields of information to return in the output.</param>
+    /// <param name="imageTypeLimit">Optional. The max number of images to return, per image type.</param>
+    /// <param name="enableImageTypes">Optional. The image types to include in the output.</param>
+    /// <response code="200">Collections returned.</response>
+    /// <response code="401">User context missing.</response>
+    /// <response code="404">Item not found.</response>
+    /// <returns>The collections with their items.</returns>
+    [HttpGet("Items/{itemId}/Collections/Items")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public ActionResult<ItemCollectionsDto> GetItemCollectionItems(
+        [FromRoute, Required] Guid itemId,
+        [FromQuery] Guid? userId,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ItemFields[] fields,
+        [FromQuery] int? imageTypeLimit,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] ImageType[] enableImageTypes)
+    {
+        userId = RequestHelpers.GetUserId(User, userId);
+        var user = userId.IsNullOrEmpty() ? null : _userManager.GetUserById(userId.Value);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var item = _libraryManager.GetItemById<BaseItem>(itemId, user);
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        var collections = _collectionManager.GetCollectionsContainingItem(user, item.Id)
+            .Select(i => (Collection: i, Items: i.GetChildren(user, true, null)))
+            .ToList();
+        var items = collections.SelectMany(i => i.Items).DistinctBy(i => i.Id).ToList();
+
+        var userLibraries = _libraryManager.GetUserRootFolder().GetChildren(user, true).OfType<Folder>().ToList();
+        var libraries = items
+            .SelectMany(i => _libraryManager.GetCollectionFolders(i, userLibraries).Select(library => (Library: library, i.Id)))
+            .GroupBy(i => i.Library.Id)
+            .Select(i => new ItemCollectionsDto.Group(i.Key, i.First().Library.Name, i.Select(member => member.Id).ToList()))
+            .ToList();
+
+        var dtoOptions = new DtoOptions { Fields = fields }
+            .AddAdditionalDtoOptions(true, null, imageTypeLimit, enableImageTypes);
+
+        return new ItemCollectionsDto(
+            collections.Select(i => new ItemCollectionsDto.Group(i.Collection.Id, i.Collection.Name, i.Items.Select(member => member.Id).ToList())).ToList(),
+            libraries,
+            _dtoService.GetBaseItemDtos(items, dtoOptions, user));
+    }
+
+    /// <summary>
     /// Gets the collections that include the specified item.
     /// </summary>
     /// <param name="itemId">The item id.</param>
