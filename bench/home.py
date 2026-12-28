@@ -45,26 +45,31 @@ def show(when):
         d=req('GET','/Items/'+x['Id'],{'userId':uid})
         print(' ',d['Type'],os.path.basename(d['Path']),'| Name',d['Name'],'| Sort',d.get('ForcedSortName'),d.get('SortName'),'| Plot',d.get('Overview'),'| Jahr',d.get('ProductionYear'),'| Tags',d.get('Tags'),'| Genres',d.get('Genres'),'| Leute',[p['Name'] for p in d.get('People',[])],'| Locked',d.get('LockData'))
 
-def film(lib,ordner,datei,ids,edition=''):
-    d='/b/media/%s/%s'%(lib,ordner); os.makedirs(d,exist_ok=True); os.link('/b/media/src.mkv',d+'/%s.mkv'%datei)
-    open(d+'/%s.nfo'%datei,'w').write('<movie><title>%s</title><year>2000</year>%s%s</movie>'%(ordner.split(' (')[0],ids,'<edition>%s</edition>'%edition if edition else ''))
-U=lambda t,i:'<uniqueid type="tmdb" default="true">%s</uniqueid><uniqueid type="imdb">%s</uniqueid>'%(t,i)
-K=lambda t,i:'<id>%s</id><tmdbid>%s</tmdbid>'%(i,t)
-film('Filme','Alpha (2000)','Alpha (2000)',U(11,'tt0000011')); film('Filme','Beta (2000)','Beta (2000)',U(12,'tt0000012')); film('Filme','Gamma (2000)','Gamma (2000)',U(13,'tt0000013'))
-film('Mehr','Alpha (2000)','Alpha (2000) - Directors Cut',U(11,'tt0000011'),'Directors Cut')
-film('Mehr','Beta (2000)','Beta (2000) - 4K',K(12,'tt0000012'),'4K')
-film('Mehr','Gamma (2000)','Gamma (2000) - A',U(13,'tt0000013'),'A'); film('Mehr','Gamma (2000)','Gamma (2000) - B',U(13,'tt0000013'),'B')
-off=[{'Type':'Movie','MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]}]
-def lib(n,ct='movies'): req('POST','/Library/VirtualFolders',dict(name=n,refreshLibrary='false',**({'collectionType':ct} if ct else {})),{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'TypeOptions':off,'EnableRealtimeMonitor':False}})
-def q(when):
+
+def ls(when):
     print('=====',when)
-    for v in req('GET','/Users/%s/Views'%uid)['Items']:
-        r=req('GET','/Items',{'userId':uid,'ParentId':v['Id'],'Recursive':'true','StartIndex':'0','Limit':'500','EnableTotalRecordCount':'true','IncludeItemTypes':'Movie','Fields':'ProviderIds','SortBy':'SortName','CollapseBoxSetItems':'false','ExcludeLocationTypes':'Virtual'})
-        print('===== ',v['Name'],v.get('CollectionType'),v['Type'],r['TotalRecordCount'])
-        for x in r['Items']: print('=====    ',x['Name'],x.get('Edition'),x.get('ProviderIds'),'Played',x['UserData']['Played'],'PlayCount',x['UserData'].get('PlayCount'),'Rating',x['UserData'].get('Rating'),'Quellen',x.get('MediaSourceCount'))
-lib('Filme'); scan(); time.sleep(3)
-for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie'})['Items']:
-    req('POST','/UserPlayedItems/'+x['Id'],{'userId':uid,'datePlayed':'2020-01-01T00:00:00Z'}); req('POST','/UserItems/%s/UserData'%x['Id'],{'userId':uid},{'Rating':8})
-q('erste Bibliothek, alles gesehen')
-lib('Mehr'); scan(); time.sleep(4); q('zweite Bibliothek dazu')
-lib('Mehr2',None) if False else None
+    for r in ('/b/media/Filme','/b/media/Heim2','/b/media/Nur','/b/media/Aus'):
+        print('=====   ',r.split('/')[-1],sorted(os.path.relpath(os.path.join(d,f),r) for d,_,fs in os.walk(r) for f in fs if f.endswith('.nfo')))
+def v(p): os.makedirs(os.path.dirname('/b/media/'+p),exist_ok=True); os.link('/b/media/src.mkv','/b/media/'+p)
+for p in ('Filme/Solo (2001)/Solo (2001).mkv','Filme/inbox/Eins (2002).mkv','Filme/inbox/Zwei (2003).mkv','Heim2/inbox/clip1.mkv','Heim2/Einzel/clip2.mkv','Nur/inbox/ro1.mkv','Nur/inbox/ro2.mkv','Aus/inbox/a1.mkv','Aus/inbox/a2.mkv'): v(p)
+os.system('chmod -R a+rwX /b/media')
+off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','Video')]
+def lib(n,ct,path,savers): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'TypeOptions':off,'EnableRealtimeMonitor':False,'MetadataSavers':savers}})
+lib('Filme','movies','/media/Filme',['Nfo']); lib('Heim2','homevideos','/media/Heim2',['Nfo']); lib('Nur','homevideos','/ro',['Nfo']); lib('Aus','homevideos','/media/Aus',[])
+scan(); time.sleep(4); ls('nach dem ersten Scan')
+def items(): return req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Video,Movie'})['Items']
+def edit(x,**kw):
+    d=req('GET','/Items/'+x['Id'],{'userId':uid}); d.update(kw)
+    try: req('POST','/Items/'+x['Id'],None,d); return 'ok'
+    except Exception as e: return str(e)[:80]
+print('===== Bearbeiten',[ (x['Name'],x['Type'],edit(x,Overview='Neu',Name=x['Name']+' neu')) for x in items()])
+time.sleep(5); ls('nach dem Bearbeiten')
+for x in items(): edit(x,Overview='Zweite Aenderung')
+time.sleep(4); print('===== zweite Aenderung in Datei:',{f:'Zweite' in open('/b/media/'+f).read() for f in ('Heim2/inbox/clip1.nfo',) if os.path.exists('/b/media/'+f)})
+v('Heim2/inbox/spaet.mkv'); os.system('chmod -R a+rwX /b/media'); scan(); time.sleep(4); ls('neues Video dazu, Scan')
+for x in items():
+    if 'spaet' in x['Name']: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'false'})
+time.sleep(5); ls('Metadaten aktualisieren (fehlende)')
+for x in items():
+    if 'spaet' in x['Name']: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'true'})
+time.sleep(5); ls('Metadaten aktualisieren (alle ersetzen)')
