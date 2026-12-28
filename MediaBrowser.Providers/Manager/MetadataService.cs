@@ -197,6 +197,11 @@ namespace MediaBrowser.Providers.Manager
 
                     updateType |= result.UpdateType;
                     isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
+                    if (isIdentified && hasMetadataSavers)
+                    {
+                        SortTitle.Fill(item, ServerConfigurationManager.Configuration);
+                    }
+
                     if (result.Failures > 0)
                     {
                         hasRefreshedMetadata = false;

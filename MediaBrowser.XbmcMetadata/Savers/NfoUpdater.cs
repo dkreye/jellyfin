@@ -39,7 +39,7 @@ internal sealed class NfoUpdater
     /// </summary>
     private static readonly string[] _titleFields =
     [
-        "title", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
+        "title", "sorttitle", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
         "mpaa", "customrating", "ratings", "rating", "criticrating", "genre", "tag", "studio", "country", "trailer",
         "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "unmatched"
     ];
@@ -293,7 +293,7 @@ internal sealed class NfoUpdater
             var name = element.Name.LocalName;
             var field = GetField(element);
             var isId = name is "uniqueid" || _idNames.Contains(name) || (name is "id" && GetProvider(element) is not null);
-            if (isId || _onlineFields.Contains(field) || (_titleFields.Contains(field) && field is not ("title" or "originaltitle") && entries.Contains(field + GetText(element))))
+            if (isId || _onlineFields.Contains(field) || (_titleFields.Contains(field) && field is not ("title" or "sorttitle" or "originaltitle") && entries.Contains(field + GetText(element))))
             {
                 isPlotRemoved |= string.Equals(field, "plot", StringComparison.Ordinal);
                 Remove(element);
