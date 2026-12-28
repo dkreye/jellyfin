@@ -37,39 +37,48 @@ def scan():
     print('scan',int(time.time()-t0),flush=True)
 
 
-import subprocess,os
-def items(): return req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Video,Movie','SortBy':'SortName'})['Items']
-def show(when):
-    print('=====',when)
-    for x in items():
-        d=req('GET','/Items/'+x['Id'],{'userId':uid})
-        print(' ',d['Type'],os.path.basename(d['Path']),'| Name',d['Name'],'| Sort',d.get('ForcedSortName'),d.get('SortName'),'| Plot',d.get('Overview'),'| Jahr',d.get('ProductionYear'),'| Tags',d.get('Tags'),'| Genres',d.get('Genres'),'| Leute',[p['Name'] for p in d.get('People',[])],'| Locked',d.get('LockData'))
 
-
-def ls(when):
-    print('=====',when)
-    for r in ('/b/media/Filme','/b/media/Heim2','/b/media/Nur','/b/media/Aus'):
-        print('=====   ',r.split('/')[-1],sorted(os.path.relpath(os.path.join(d,f),r) for d,_,fs in os.walk(r) for f in fs if f.endswith('.nfo')))
-def v(p): os.makedirs(os.path.dirname('/b/media/'+p),exist_ok=True); os.link('/b/media/src.mkv','/b/media/'+p)
-for p in ('Filme/Solo (2001)/Solo (2001).mkv','Filme/inbox/Eins (2002).mkv','Filme/inbox/Zwei (2003).mkv','Heim2/inbox/clip1.mkv','Heim2/Einzel/clip2.mkv','Nur/inbox/ro1.mkv','Nur/inbox/ro2.mkv','Aus/inbox/a1.mkv','Aus/inbox/a2.mkv'): v(p)
-os.system('chmod -R a+rwX /b/media')
-off=[{'Type':t,'MetadataFetchers':[],'ImageFetchers':[],'MetadataFetcherOrder':[],'ImageFetcherOrder':[]} for t in ('Movie','Video')]
-def lib(n,ct,path,savers): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'TypeOptions':off,'EnableRealtimeMonitor':False,'MetadataSavers':savers}})
-lib('Filme','movies','/media/Filme',['Nfo']); lib('Heim2','homevideos','/media/Heim2',['Nfo']); lib('Nur','homevideos','/ro',['Nfo']); lib('Aus','homevideos','/media/Aus',[])
-scan(); time.sleep(4); ls('nach dem ersten Scan')
-def items(): return req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Video,Movie'})['Items']
-def edit(x,**kw):
-    d=req('GET','/Items/'+x['Id'],{'userId':uid}); d.update(kw)
-    try: req('POST','/Items/'+x['Id'],None,d); return 'ok'
-    except Exception as e: return str(e)[:80]
-print('===== Bearbeiten',[ (x['Name'],x['Type'],edit(x,Overview='Neu',Name=x['Name']+' neu')) for x in items()])
-time.sleep(5); ls('nach dem Bearbeiten')
-for x in items(): edit(x,Overview='Zweite Aenderung')
-time.sleep(4); print('===== zweite Aenderung in Datei:',{f:'Zweite' in open('/b/media/'+f).read() for f in ('Heim2/inbox/clip1.nfo',) if os.path.exists('/b/media/'+f)})
-v('Heim2/inbox/spaet.mkv'); os.system('chmod -R a+rwX /b/media'); scan(); time.sleep(4); ls('neues Video dazu, Scan')
-for x in items():
-    if 'spaet' in x['Name']: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'false'})
-time.sleep(5); ls('Metadaten aktualisieren (fehlende)')
-for x in items():
-    if 'spaet' in x['Name']: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'true'})
-time.sleep(5); ls('Metadaten aktualisieren (alle ersetzen)')
+import os,difflib
+M='/b/media/'
+def rd(p): return open(M+p).read()
+def req2(*a,**k):
+    try: return req(*a,**k)
+    except Exception as e: print('FEHLER',a[:2],e)
+def items(t='Movie'): return req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':t,'Fields':'Path'})['Items']
+def find(part,t='Movie'): return [x for x in items(t) if part in x['Path']][0]
+def get(i): return req('GET','/Items/'+i,{'userId':uid})
+def edit(i,**kw): d=get(i); d.update(kw); req2('POST','/Items/'+i,None,d); time.sleep(1)
+def show(when,p,old):
+    new=rd(p); print('=====',when,'(unveraendert)' if new==old else '')
+    for l in difflib.unified_diff(old.splitlines(),new.splitlines(),lineterm='',n=0):
+        if l[:2] not in ('--','++','@@'): print('   ',l)
+    return new
+def info(i):
+    d=get(i); print('      DB:',d['Name'],d.get('ProductionYear'),d.get('ProviderIds',{}).get('Tmdb'),'| Tags',d.get('Tags'),'| Edition',d.get('Edition'),'| Ratings',[r for r in (d.get('Ratings') or []) if r.get('Source')=='nfo'],'| Genres',d.get('Genres'),'| Sort',d.get('ForcedSortName'),'| Leute',len(d.get('People') or []))
+def refresh(i,all_): req2('POST','/Items/%s/Refresh'%i,{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':all_,'ReplaceAllImages':'false'}); time.sleep(12)
+def identify(i,kind,tid,name):
+    r=req2('POST','/Items/RemoteSearch/'+kind,None,{'ItemId':i,'SearchInfo':{'Name':name,'ProviderIds':{'Tmdb':tid}}}) or []
+    print('      Treffer',[(x['Name'],x.get('ProductionYear')) for x in r][:3])
+    req2('POST','/Items/RemoteSearch/Apply/'+i,{'replaceAllImages':'true'},r[0]); time.sleep(3)
+def lib(n,ct,path): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'EnableRealtimeMonitor':True,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'AutomaticallyAddToCollection':True}})
+lib('Filme','movies','/media/Filme'); lib('Serien','tvshows','/media/Serien')
+E,A='Filme/Edit (2001)/Edit (2001).nfo','Filme/Alien (1979)/movie.nfo'
+S,F='Serien/Firefly/tvshow.nfo','Serien/Firefly/Season 01/Firefly S01E01.nfo'
+o={p:rd(p) for p in (E,A,S,F)}
+scan(); time.sleep(5)
+for p in o: o[p]=show('Scan '+p,p,o[p])
+e=find('Edit')['Id']; info(e)
+edit(e); o[E]=show('Speichern ohne Aenderung',E,o[E])
+edit(e,Name='Mein Titel',Genres=['Drama','Neu'],Tags=['fav-Test']); o[E]=show('Titel, Genre, Tags bearbeitet',E,o[E]); info(e)
+d=get(e); edit(e,People=(d.get('People') or [])+[{'Name':'Neue Person','Role':'Rolle','Type':'Actor'}]); o[E]=show('Person ergaenzt',E,o[E])
+refresh(e,'true'); o[E]=show('Alle Metadaten ersetzen',E,o[E]); info(e)
+scan(); time.sleep(3); o[E]=show('Scan',E,o[E]); info(e)
+a=find('Alien')['Id']; info(a)
+identify(a,'Movie','348','Alien'); o[A]=show('Identifiziert',A,o[A]); info(a)
+print('      Dateien',sorted(os.listdir(M+'Filme/Alien (1979)')))
+refresh(a,'true'); o[A]=show('Alle Metadaten ersetzen',A,o[A]); info(a)
+scan(); time.sleep(3); o[A]=show('Scan',A,o[A]); info(a)
+n=find('Neu/')['Id']; print('===== Film ohne NFO',sorted(os.listdir(M+'Filme/Neu'))); identify(n,'Movie','603','Matrix'); print('      danach',sorted(os.listdir(M+'Filme/Neu'))); info(n)
+if os.path.exists(M+'Filme/Neu/Neu.nfo'): print(rd('Filme/Neu/Neu.nfo')[:900],'... actor:',rd('Filme/Neu/Neu.nfo').count('<actor>'))
+s=find('Firefly','Series')['Id']; edit(s,Tags=['topic-Serie']); o[S]=show('Serie: Tag',S,o[S]); o[F]=show('Serie: Tag in der Folge',F,o[F])
+identify(s,'Series','1399','Game of Thrones'); time.sleep(8); o[S]=show('Serie identifiziert',S,o[S]); o[F]=show('Folge danach',F,o[F])
