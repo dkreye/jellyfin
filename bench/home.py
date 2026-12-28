@@ -64,7 +64,7 @@ else:
     print('Sortiertitel',[(x['Name'],x.get('ForcedSortName')) for x in (req('GET','/Items/'+m['Id'],{'userId':uid}) for m in items())])
     print('Reihenfolge',[x['Name'] for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie','SortBy':'SortName'})['Items']],[(x['Name']) for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']])
     print('===== Sammlung 303'); info('vorher',b); un(b); info('danach',b); scan(); time.sleep(8); info('nach Scan',b); ref(b); info('alle ersetzen',b)
-    for name,q in (('Matrix (1999)',{}),('Hand (2001)',{}),('Bilder (2003)',{'removeLocalImages':'true'}),('Matrix/',{})):
+    for name,q in (('Matrix (1999)',{}),('Hand (2001)',{}),('Bilder (2003)',{'removeLocalImages':'true'}),('Plugin (1999)',{})):
         d='Filme/'+name; i=find(name); print('=====',name); req('POST','/UserPlayedItems/'+i,{'userId':uid})
         f=[x for x in ls(d) if x.endswith('.nfo')][0]; old=rd(d+'/'+f); info('vorher',i); print('   ',ls(d)); un(i,**q); info('danach',i); print('   ',ls(d)); new=rd(d+'/'+f)
         print('    NFO jetzt:'); print('\n'.join('      '+l[:110] for l in new.splitlines()[:40]))
