@@ -24,6 +24,11 @@ namespace MediaBrowser.Controller.Collections
         /// </summary>
         public string FolderName { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether to add the collection to the NFO of the items. The default is for plugins.
+        /// </summary>
+        public bool SaveToNfo { get; set; } = true;
+
         public Guid? ParentId { get; set; }
 
         public bool IsLocked { get; set; }

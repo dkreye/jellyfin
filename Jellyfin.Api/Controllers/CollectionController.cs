@@ -62,6 +62,7 @@ public class CollectionController : BaseJellyfinApiController
             Name = name,
             ParentId = parentId,
             ItemIdList = ids,
+            SaveToNfo = false,
             UserIds = new[] { userId }
         }).ConfigureAwait(false);
 
@@ -88,7 +89,7 @@ public class CollectionController : BaseJellyfinApiController
         [FromRoute, Required] Guid collectionId,
         [FromQuery, Required, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] Guid[] ids)
     {
-        await _collectionManager.AddToCollectionAsync(collectionId, ids).ConfigureAwait(false);
+        await _collectionManager.AddToCollectionAsync(collectionId, ids, false).ConfigureAwait(false);
         return NoContent();
     }
 

@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.XbmcMetadata.Savers;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -65,20 +69,7 @@ public sealed class NfoSaverKeepTests : IDisposable
         var path = Path.Combine(_folder, existing);
         await File.WriteAllTextAsync(path, "<movie>\n  <title>Alt</title>\n  <eigenes>1</eigenes>\n</movie>\n", TestContext.Current.CancellationToken);
 
-        var config = new Mock<IServerConfigurationManager>();
-        config.Setup(i => i.GetConfiguration("xbmcmetadata")).Returns(new XbmcMetadataOptions());
-        config.Setup(i => i.Configuration).Returns(new ServerConfiguration());
-        var library = new Mock<ILibraryManager>();
-        library.Setup(i => i.GetPeople(It.IsAny<BaseItem>())).Returns([]);
-        library.Setup(i => i.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
-        IMetadataFileUpdater saver = new MovieNfoSaver(
-            Mock.Of<IFileSystem>(),
-            config.Object,
-            library.Object,
-            Mock.Of<IUserManager>(),
-            Mock.Of<IUserDataManager>(),
-            NullLogger<MovieNfoSaver>.Instance);
-
+        var saver = CreateMovieSaver();
         var movie = new Movie { Path = Path.Combine(_folder, "Film.mkv"), Name = "Alt", Overview = "Online" };
         var previous = saver.GetContent(movie);
         movie.Name = "Neu";
@@ -88,11 +79,73 @@ public sealed class NfoSaverKeepTests : IDisposable
         Assert.Equal(path, Assert.Single(Directory.GetFiles(_folder)));
     }
 
+    [Fact]
+    public async Task AddCollectionAsync_ExistingFile_OnlyChangesTheFile()
+    {
+        var path = Path.Combine(_folder, "movie.nfo");
+        await File.WriteAllTextAsync(path, "<movie>\n  <title>Film</title>\n</movie>\n", TestContext.Current.CancellationToken);
+        var movie = new Movie { Path = Path.Combine(_folder, "Film.mkv"), Name = "Anders", CollectionName = "Reihe" };
+        movie.SetProviderId(MetadataProvider.TmdbCollection, "5");
+
+        Assert.False(await CreateMovieSaver().AddCollectionAsync(movie, "Studio", TestContext.Current.CancellationToken));
+
+        Assert.Empty(movie.CollectionNames);
+        Assert.Equal(
+            "<movie>\n  <title>Film</title>\n  <set tmdbcolid=\"5\">\n    <name>Reihe</name>\n  </set>\n  <set>\n    <name>Studio</name>\n  </set>\n</movie>\n",
+            await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task AddCollectionAsync_NoFile_WritesIt()
+    {
+        var movie = new MovieWithoutStreams { Path = Path.Combine(_folder, "Film.mkv"), Name = "Film", ForcedSortName = "Film", CollectionNames = ["Reihe"] };
+
+        Assert.True(await CreateMovieSaver().AddCollectionAsync(movie, "Studio", TestContext.Current.CancellationToken));
+
+        Assert.Equal(["Reihe", "Studio"], movie.CollectionNames);
+        var sets = XElement.Load(Path.Combine(_folder, "Film.nfo")).Elements("set").Select(i => i.Value);
+        Assert.Equal(["Reihe", "Studio"], sets);
+    }
+
+    [Fact]
+    public async Task AddCollectionAsync_CannotWrite_ItemUnchanged()
+    {
+        // A file in place of the folder
+        await File.WriteAllTextAsync(Path.Combine(_folder, "Datei"), string.Empty, TestContext.Current.CancellationToken);
+        var movie = new MovieWithoutStreams { Path = Path.Combine(_folder, "Datei", "Film.mkv"), Name = "Film", ForcedSortName = "Film" };
+
+        await Assert.ThrowsAnyAsync<IOException>(() => CreateMovieSaver().AddCollectionAsync(movie, "Studio", TestContext.Current.CancellationToken));
+
+        Assert.Empty(movie.CollectionNames);
+    }
+
+    private static IMetadataFileUpdater CreateMovieSaver()
+    {
+        var config = new Mock<IServerConfigurationManager>();
+        config.Setup(i => i.GetConfiguration("xbmcmetadata")).Returns(new XbmcMetadataOptions());
+        config.Setup(i => i.Configuration).Returns(new ServerConfiguration());
+        var library = new Mock<ILibraryManager>();
+        library.Setup(i => i.GetPeople(It.IsAny<BaseItem>())).Returns([]);
+        library.Setup(i => i.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions { AutomaticallyAddToCollection = true });
+        return new MovieNfoSaver(
+            Mock.Of<IFileSystem>(),
+            config.Object,
+            library.Object,
+            Mock.Of<IUserManager>(),
+            Mock.Of<IUserDataManager>(),
+            NullLogger<MovieNfoSaver>.Instance);
+    }
+
     private void Create(string? name)
     {
         if (name is not null)
         {
             File.WriteAllText(Path.Combine(_folder, name), "<movie/>");
         }
+    }
+
+    private sealed class MovieWithoutStreams : Movie
+    {
+        public override IReadOnlyList<MediaStream> GetMediaStreams() => [];
     }
 }

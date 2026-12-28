@@ -196,6 +196,7 @@ namespace Emby.Server.Implementations.Collections
                         collection.Id,
                         options.ItemIdList.Select(x => new Guid(x)),
                         false,
+                        options.SaveToNfo,
                         new MetadataRefreshOptions(new DirectoryService(_fileSystem))
                         {
                             // The initial adding of items is going to create a local metadata file
@@ -225,9 +226,13 @@ namespace Emby.Server.Implementations.Collections
 
         /// <inheritdoc />
         public Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> itemIds)
-            => AddToCollectionAsync(collectionId, itemIds, true, new MetadataRefreshOptions(new DirectoryService(_fileSystem)));
+            => AddToCollectionAsync(collectionId, itemIds, true);
 
-        private async Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> ids, bool fireEvent, MetadataRefreshOptions refreshOptions)
+        /// <inheritdoc />
+        public Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> itemIds, bool saveToNfo)
+            => AddToCollectionAsync(collectionId, itemIds, true, saveToNfo, new MetadataRefreshOptions(new DirectoryService(_fileSystem)));
+
+        private async Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> ids, bool fireEvent, bool saveToNfo, MetadataRefreshOptions refreshOptions)
         {
             if (_libraryManager.GetItemById(collectionId) is not BoxSet collection)
             {
@@ -235,6 +240,7 @@ namespace Emby.Server.Implementations.Collections
             }
 
             List<BaseItem>? itemList = null;
+            var allItems = new List<BaseItem>();
 
             var linkedChildrenList = collection.GetLinkedChildren(DtoOptions.StoredColumnsOnly);
             var currentLinkedChildrenIds = linkedChildrenList.Select(i => i.Id).ToList();
@@ -248,6 +254,7 @@ namespace Emby.Server.Implementations.Collections
                     throw new ArgumentException("No item exists with the supplied Id " + id);
                 }
 
+                allItems.Add(item);
                 if (!currentLinkedChildrenIds.Contains(id))
                 {
                     (itemList ??= new()).Add(item);
@@ -279,6 +286,12 @@ namespace Emby.Server.Implementations.Collections
                 {
                     ItemsAddedToCollection?.Invoke(this, new CollectionModifiedEventArgs(collection, itemList));
                 }
+            }
+
+            // Also those that were in the collection before, their NFO may not name it yet
+            if (saveToNfo && !TagCollection.IsPath(collection.Path))
+            {
+                await _providerManager.AddCollectionToMetadataFilesAsync(allItems, collection.Name, CancellationToken.None).ConfigureAwait(false);
             }
         }
 

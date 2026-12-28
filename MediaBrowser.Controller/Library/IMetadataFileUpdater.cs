@@ -39,4 +39,13 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds a collection to the file of an item, which is written if there is none yet.
+    /// </summary>
+    /// <param name="item">The item, an <see cref="IHasNfoCollections"/>.</param>
+    /// <param name="name">The name of the collection.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Whether a new file was written. Then the item has changed as well and has to be stored, else the next scan reads the file.</returns>
+    Task<bool> AddCollectionAsync(BaseItem item, string name, CancellationToken cancellationToken);
 }

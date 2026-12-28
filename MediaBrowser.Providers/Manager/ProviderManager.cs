@@ -840,6 +840,52 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
+        public async Task AddCollectionToMetadataFilesAsync(IEnumerable<BaseItem> items, string name, CancellationToken cancellationToken)
+        {
+            var failedCount = 0;
+            string? firstError = null;
+            string? firstPath = null;
+
+            foreach (var item in items)
+            {
+                if (!item.IsFileProtocol || item is not IHasNfoCollections collections || (collections.CollectionNames ?? []).Contains(name))
+                {
+                    continue;
+                }
+
+                var libraryOptions = _libraryManager.GetLibraryOptions(item);
+                foreach (var saver in _savers.OfType<IMetadataFileUpdater>().Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, false)))
+                {
+                    var path = saver.GetSavePath(item);
+                    try
+                    {
+                        _libraryMonitor.ReportFileSystemChangeBeginning(path);
+                        if (await saver.AddCollectionAsync(item, name, cancellationToken).ConfigureAwait(false))
+                        {
+                            await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // Whole libraries may be read-only
+                        failedCount++;
+                        firstError ??= ex.Message;
+                        firstPath ??= path;
+                    }
+                    finally
+                    {
+                        _libraryMonitor.ReportFileSystemChangeComplete(path, false);
+                    }
+                }
+            }
+
+            if (failedCount > 0)
+            {
+                _logger.LogInformation("Collection {Name} could not be added to {Count} metadata files, the first is {Path}: {Error}", name, failedCount, firstPath, firstError);
+            }
+        }
+
+        /// <inheritdoc/>
         public async Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken)
         {
             var items = new List<BaseItem> { item };

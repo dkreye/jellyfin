@@ -146,6 +146,10 @@ namespace MediaBrowser.XbmcMetadata.Savers
             yield return "id";
         }
 
+        /// <inheritdoc />
+        protected override IReadOnlyList<(string Name, string? TmdbId)> GetOnlineCollections(BaseItem item)
+            => item is Movie { CollectionNames: not { Length: > 0 } } movie ? GetCollections(movie) : [];
+
         private IReadOnlyList<(string Name, string? TmdbId)> GetCollections(Movie movie)
             => movie.GetCollectionsForNfo(LibraryManager.GetLibraryOptions(movie).AutomaticallyAddToCollection);
     }

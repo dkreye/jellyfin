@@ -215,6 +215,15 @@ namespace MediaBrowser.Controller.Providers
         Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Adds a collection to the metadata files of its items, in libraries that save them.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <param name="name">The name of the collection.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task AddCollectionToMetadataFilesAsync(IEnumerable<BaseItem> items, string name, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Removes the match of a movie, series or collection with online databases, also from its metadata file.
         /// None is asked again until the item is identified.
         /// </summary>

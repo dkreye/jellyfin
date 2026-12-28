@@ -147,6 +147,43 @@ internal sealed class NfoUpdater
         return Write(document, xml) + (tail.Contains("://", StringComparison.Ordinal) ? string.Empty : tail);
     }
 
+    /// <summary>
+    /// Adds a collection to an NFO that does not name it yet.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="rootName">The name of the root element.</param>
+    /// <param name="set">The collection.</param>
+    /// <param name="onlineSets">The collections that no longer count once the NFO names one, so they are added with the first.</param>
+    /// <returns>The new content.</returns>
+    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
+    public static string AddSet(string nfo, string rootName, XElement set, IEnumerable<XElement> onlineSets)
+    {
+        var (xml, tail) = Split(nfo, rootName);
+        var document = Load(xml);
+        var updater = new NfoUpdater(document.Root!, null);
+
+        var name = GetSetNames(set).Single();
+        var existing = updater._root.Elements("set").Where(i => GetSetNames(i).Any(j => j.Length > 0)).ToList();
+        if (existing.SelectMany(GetSetNames).Contains(name))
+        {
+            return nfo;
+        }
+
+        if (existing.Count > 0)
+        {
+            updater.InsertAfter(existing[^1], [set]);
+        }
+        else
+        {
+            updater.Append([.. onlineSets.Where(i => !GetSetNames(i).Contains(name)), set]);
+        }
+
+        return Write(document, xml) + tail;
+    }
+
+    private static IEnumerable<string> GetSetNames(XElement set)
+        => (set.HasElements ? set.Elements("name") : [set]).Select(i => i.Value.Trim());
+
     private static XDocument Load(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });

@@ -47,6 +47,33 @@ public class NfoUpdaterTests
     }
 
     [Fact]
+    public void AddSet_FollowsTheOthers()
+    {
+        const string Set = "<set><name>Favoriten</name></set>";
+        var result = NfoUpdater.AddSet(Nfo, "movie", GetSet("Studio"), [GetSet("Online")]);
+
+        var expected = Nfo.ReplaceLineEndings("\n").Replace(Set, Set + "\n    <set>\n        <name>Studio</name>\n    </set>", StringComparison.Ordinal);
+        Assert.Equal(expected, result.ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("<movie><set>Studio</set></movie>")]
+    [InlineData("<movie>\n  <set tmdbcolid=\"5\"><name> Studio </name><overview/></set>\n</movie>\n")]
+    [InlineData("<movie><set><name>Andere</name><name>Studio</name></set></movie>")]
+    public void AddSet_AlreadyNamed_SameContent(string nfo)
+        => Assert.Equal(nfo, NfoUpdater.AddSet(nfo, "movie", GetSet("Studio"), [GetSet("Online")]));
+
+    [Fact]
+    public void AddSet_First_KeepsTheOnlineCollection()
+    {
+        var result = NfoUpdater.AddSet("<movie><title>Film</title><set/></movie>", "movie", GetSet("Studio"), [GetSet("Online"), GetSet("Studio")]);
+
+        Assert.Equal("<movie><title>Film</title><set /><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
+    }
+
+    private static XElement GetSet(string name) => new("set", new XElement("name", name));
+
+    [Fact]
     public void Edit_KeepsLineBreaks()
     {
         var nfo = Nfo.ReplaceLineEndings("\r\n");
