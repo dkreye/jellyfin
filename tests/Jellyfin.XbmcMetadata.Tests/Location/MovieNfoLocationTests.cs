@@ -36,9 +36,9 @@ namespace Jellyfin.XbmcMetadata.Tests.Location
             }
 
             var paths = MovieNfoSaver.GetMovieSavePaths(new ItemInfo(movie)).ToArray();
-            Assert.Equal(2, paths.Length);
-            Assert.Contains(path1, paths);
-            Assert.Contains(path2, paths);
+
+            // The first one that exists is read, and the first one is written
+            Assert.Equal([path1, path2], paths);
         }
 
         [Fact]
@@ -59,10 +59,7 @@ namespace Jellyfin.XbmcMetadata.Tests.Location
             }
 
             var paths = MovieNfoSaver.GetMovieSavePaths(new ItemInfo(movie)).ToArray();
-            Assert.Equal(3, paths.Length);
-            Assert.Contains(path1, paths);
-            Assert.Contains(path2, paths);
-            Assert.Contains(path3, paths);
+            Assert.Equal([path2, path1, path3], paths);
         }
     }
 }

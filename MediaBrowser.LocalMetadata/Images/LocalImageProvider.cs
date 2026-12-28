@@ -195,10 +195,10 @@ namespace MediaBrowser.LocalMetadata.Images
             // Logo
             if (!isEpisode && !isSong && !isPerson)
             {
-                added = AddImage(files, images, "logo", imagePrefix, isInMixedFolder, ImageType.Logo);
+                added = AddImage(files, images, "clearlogo", imagePrefix, isInMixedFolder, ImageType.Logo);
                 if (!added)
                 {
-                    AddImage(files, images, "clearlogo", imagePrefix, isInMixedFolder, ImageType.Logo);
+                    AddImage(files, images, "logo", imagePrefix, isInMixedFolder, ImageType.Logo);
                 }
             }
 
