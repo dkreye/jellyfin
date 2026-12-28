@@ -63,6 +63,18 @@ public class BaseItemMapperUserDataTests
         Assert.True(mapped.Likes);
     }
 
+    [Theory]
+    [InlineData(null, new string[0])]
+    [InlineData("", new string[0])]
+    [InlineData("|A24", new[] { "A24" })]
+    [InlineData("A24|Neon", new[] { "A24", "Neon" })]
+    public void Map_Studios_HaveNames(string? stored, string[] expected)
+    {
+        var entity = new BaseItemEntity { Id = Guid.NewGuid(), Type = "MediaBrowser.Controller.Entities.Folder", Studios = stored };
+
+        Assert.Equal(expected, BaseItemMapper.Map(entity, new Folder(), null).Studios);
+    }
+
     [Fact]
     public void Map_WithoutUserData_YieldsAnEmptyCollection()
     {
