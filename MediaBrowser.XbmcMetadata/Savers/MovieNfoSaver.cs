@@ -56,12 +56,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 yield return Path.Combine(path, "VIDEO_TS", "VIDEO_TS.nfo");
             }
 
-            // only allow movie object to read movie.nfo, not owned videos (which will be itemtype video, not movie)
-            if (!item.IsInMixedFolder && item.ItemType == typeof(Movie))
-            {
-                yield return Path.Combine(path, "movie.nfo");
-            }
-
             if (!item.IsPlaceHolder && (item.VideoType == VideoType.Dvd || item.VideoType == VideoType.BluRay))
             {
                 yield return Path.Combine(path, Path.GetFileName(path) + ".nfo");
@@ -69,6 +63,12 @@ namespace MediaBrowser.XbmcMetadata.Savers
             else
             {
                 yield return Path.ChangeExtension(item.Path, ".nfo");
+            }
+
+            // only allow movie object to read movie.nfo, not owned videos (which will be itemtype video, not movie)
+            if (!item.IsInMixedFolder && item.ItemType == typeof(Movie))
+            {
+                yield return Path.Combine(path, "movie.nfo");
             }
         }
 

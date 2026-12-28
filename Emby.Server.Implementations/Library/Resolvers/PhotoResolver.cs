@@ -33,6 +33,7 @@ namespace Emby.Server.Implementations.Library.Resolvers
             "poster",
             "cover",
             "logo",
+            "clearlogo",
             "default"
         };
 

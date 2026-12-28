@@ -182,12 +182,6 @@ public class ServerConfiguration : BaseApplicationConfiguration
     /// </summary>
     public int CacheSize { get; set; } = Environment.ProcessorCount * 100;
 
-    /// <summary>
-    /// Gets or sets the image saving convention.
-    /// </summary>
-    /// <value>The image saving convention.</value>
-    public ImageSavingConvention ImageSavingConvention { get; set; }
-
     public MetadataOptions[] MetadataOptions { get; set; }
 
     public bool SkipDeserializationForBasicTypes { get; set; } = true;

@@ -336,9 +336,9 @@ namespace MediaBrowser.Providers.Manager
         /// <param name="mimeType">Type of the MIME.</param>
         /// <param name="saveLocally">if set to <c>true</c> [save locally].</param>
         /// <returns>IEnumerable{System.String}.</returns>
-        private string[] GetSavePaths(BaseItem item, ImageType type, int? imageIndex, string mimeType, bool saveLocally)
+        internal string[] GetSavePaths(BaseItem item, ImageType type, int? imageIndex, string mimeType, bool saveLocally)
         {
-            if (!saveLocally || (_config.Configuration.ImageSavingConvention == ImageSavingConvention.Legacy))
+            if (!saveLocally)
             {
                 return new[] { GetStandardSavePath(item, type, imageIndex, mimeType, saveLocally) };
             }
@@ -396,19 +396,7 @@ namespace MediaBrowser.Providers.Manager
         private string GetStandardSavePath(BaseItem item, ImageType type, int? imageIndex, string mimeType, bool saveLocally)
         {
             var season = item as Season;
-            var extension = MimeTypes.ToExtension(mimeType);
-
-            if (string.IsNullOrWhiteSpace(extension))
-            {
-                throw new ArgumentException(string.Format(CultureInfo.InvariantCulture, "Unable to determine image file extension from mime type {0}", mimeType));
-            }
-
-            if (string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase))
-            {
-                extension = ".jpg";
-            }
-
-            extension = extension.ToLowerInvariant();
+            var extension = GetExtension(mimeType);
 
             if (type == ImageType.Primary && saveLocally)
             {
@@ -500,13 +488,7 @@ namespace MediaBrowser.Providers.Manager
             }
 
             string filename;
-            var folderName = item is MusicAlbum ||
-                item is MusicArtist ||
-                item is PhotoAlbum ||
-                item is Person ||
-                (saveLocally && _config.Configuration.ImageSavingConvention == ImageSavingConvention.Legacy) ?
-                "folder" :
-                "poster";
+            var folderName = GetPrimaryFilename(item);
 
             switch (type)
             {
@@ -521,6 +503,9 @@ namespace MediaBrowser.Providers.Manager
                     break;
                 case ImageType.Disc:
                     filename = item is MusicAlbum ? "cdart" : "disc";
+                    break;
+                case ImageType.Logo:
+                    filename = saveLocally ? "clearlogo" : "logo";
                     break;
                 case ImageType.Primary:
                     filename = saveLocally && item is Episode ? Path.GetFileNameWithoutExtension(item.Path) : folderName;
@@ -565,7 +550,7 @@ namespace MediaBrowser.Providers.Manager
             return path;
         }
 
-        private string GetBackdropSaveFilename(IEnumerable<ItemImageInfo> images, string zeroIndexFilename, string numberedIndexPrefix, int? index)
+        private static string GetBackdropSaveFilename(IEnumerable<ItemImageInfo> images, string zeroIndexFilename, string numberedIndexPrefix, int? index)
         {
             if (index.HasValue && index.Value == 0)
             {
@@ -596,7 +581,7 @@ namespace MediaBrowser.Providers.Manager
         {
             var season = item as Season;
 
-            var extension = MimeTypes.ToExtension(mimeType);
+            var extension = GetExtension(mimeType);
 
             // Backdrop paths
             if (type == ImageType.Backdrop)
@@ -606,40 +591,26 @@ namespace MediaBrowser.Providers.Manager
                     throw new ArgumentNullException(nameof(imageIndex));
                 }
 
-                if (imageIndex.Value == 0)
+                var images = item.GetImages(ImageType.Backdrop).ToArray();
+
+                // The first name is used unless another image has it, whatever the number of images: when images are
+                // replaced, the old ones are only removed after the new ones were saved.
+                var firstPath = GetFirstBackdropPath(item, extension);
+                var firstName = Path.ChangeExtension(firstPath, null);
+                if (!images.Where((_, i) => i != imageIndex.Value).Any(i => string.Equals(Path.ChangeExtension(i.Path, null), firstName, StringComparison.OrdinalIgnoreCase)))
                 {
-                    if (item.IsInMixedFolder)
-                    {
-                        return new[] { GetSavePathForItemInMixedFolder(item, type, "fanart", extension) };
-                    }
-
-                    if (season is not null && season.IndexNumber.HasValue)
-                    {
-                        var seriesFolder = season.SeriesPath;
-
-                        var seasonMarker = season.IndexNumber.Value == 0
-                                               ? "-specials"
-                                               : season.IndexNumber.Value.ToString("00", CultureInfo.InvariantCulture);
-
-                        var imageFilename = "season" + seasonMarker + "-fanart" + extension;
-
-                        return new[] { Path.Combine(seriesFolder, imageFilename) };
-                    }
-
-                    return new[]
-                        {
-                            Path.Combine(item.ContainingFolderPath, "fanart" + extension)
-                        };
+                    return new[] { firstPath };
                 }
-
-                var outputIndex = imageIndex.Value;
 
                 if (item.IsInMixedFolder)
                 {
-                    return new[] { GetSavePathForItemInMixedFolder(item, type, "fanart" + outputIndex.ToString(CultureInfo.InvariantCulture), extension) };
+                    var prefix = Path.GetFileNameWithoutExtension(item.Path) + "-fanart-";
+
+                    return new[] { Path.Combine(Path.GetDirectoryName(item.Path), GetBackdropSaveFilename(images, null, prefix, null) + extension) };
                 }
 
-                var extraFanartFilename = GetBackdropSaveFilename(item.GetImages(ImageType.Backdrop), "fanart", "fanart", outputIndex);
+                var outputIndex = imageIndex.Value;
+                var extraFanartFilename = GetBackdropSaveFilename(images, null, "fanart", null);
 
                 var list = new List<string>
                 {
@@ -678,21 +649,55 @@ namespace MediaBrowser.Providers.Manager
                     return new[] { Path.Combine(seasonFolder, imageFilename) };
                 }
 
-                if (item.IsInMixedFolder || item is MusicVideo)
+                if (item.IsInMixedFolder)
                 {
                     return new[] { GetSavePathForItemInMixedFolder(item, type, string.Empty, extension) };
                 }
 
-                if (item is MusicAlbum || item is MusicArtist)
-                {
-                    return new[] { Path.Combine(item.ContainingFolderPath, "folder" + extension) };
-                }
-
-                return new[] { Path.Combine(item.ContainingFolderPath, "poster" + extension) };
+                return new[] { Path.Combine(item.ContainingFolderPath, GetPrimaryFilename(item) + extension) };
             }
 
             // All other paths are the same
             return new[] { GetStandardSavePath(item, type, imageIndex, mimeType, true) };
+        }
+
+        private static string GetFirstBackdropPath(BaseItem item, string extension)
+        {
+            if (item.IsInMixedFolder)
+            {
+                return GetSavePathForItemInMixedFolder(item, ImageType.Backdrop, "fanart", extension);
+            }
+
+            if (item is Season season && season.IndexNumber.HasValue)
+            {
+                var seasonMarker = season.IndexNumber.Value == 0
+                                       ? "-specials"
+                                       : season.IndexNumber.Value.ToString("00", CultureInfo.InvariantCulture);
+
+                return Path.Combine(season.SeriesPath, "season" + seasonMarker + "-fanart" + extension);
+            }
+
+            return Path.Combine(item.ContainingFolderPath, "fanart" + extension);
+        }
+
+        private static string GetPrimaryFilename(BaseItem item)
+            => item is MusicAlbum || item is MusicArtist || item is PhotoAlbum || item is Person ? "folder" : "poster";
+
+        private static string GetExtension(string mimeType)
+        {
+            var extension = MimeTypes.ToExtension(mimeType);
+
+            if (string.IsNullOrWhiteSpace(extension))
+            {
+                throw new ArgumentException(string.Format(CultureInfo.InvariantCulture, "Unable to determine image file extension from mime type {0}", mimeType));
+            }
+
+            if (string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase))
+            {
+                extension = ".jpg";
+            }
+
+            return extension.ToLowerInvariant();
         }
 
         /// <summary>
@@ -703,7 +708,7 @@ namespace MediaBrowser.Providers.Manager
         /// <param name="imageFilename">The image filename.</param>
         /// <param name="extension">The extension.</param>
         /// <returns>System.String.</returns>
-        private string GetSavePathForItemInMixedFolder(BaseItem item, ImageType type, string imageFilename, string extension)
+        private static string GetSavePathForItemInMixedFolder(BaseItem item, ImageType type, string imageFilename, string extension)
         {
             if (type == ImageType.Primary)
             {
