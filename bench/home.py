@@ -57,22 +57,4 @@ if mode=='setup':
     lib('Filme','movies','/media/Filme'); lib('Serien','tvshows','/media/Serien')
     scan(); time.sleep(15); print('Sammlung',[(b['Name'],b['Id'][:5]) for b in items('BoxSet')]); info('303 original',items('BoxSet')[0]['Id'])
 else:
-    def neu(p): os.makedirs(os.path.dirname(M+p),exist_ok=True); os.link(M+'src.mkv',M+p)
-    neu('Filme/Der Pate (1972)/Der Pate (1972).mkv'); neu('Filme/La strada (1954)/La strada (1954).mkv'); neu('Filme/Die Verachtung (1963)/Die Verachtung (1963).mkv'); neu('Filme/La La Land (2016)/La La Land (2016).mkv'); os.system('chmod -R a+rwX /b/media'); scan(); time.sleep(12)
-    b=[x['Id'] for x in items('BoxSet') if x['Name']=='303'][0]
-    i=find('Der Pate'); d=req('GET','/Items/'+i,{'userId':uid}); print('===== Sortiertitel neu:',d['Name'],'|',d.get('ForcedSortName'),'|',d.get('SortName'),[l.strip() for l in open(M+'Filme/Der Pate (1972)/Der Pate (1972).nfo') if 'sorttitle' in l])
-    print('Sortiertitel',[(x['Name'],x.get('ForcedSortName')) for x in (req('GET','/Items/'+m['Id'],{'userId':uid}) for m in items())])
-    print('Reihenfolge',[x['Name'] for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie','SortBy':'SortName'})['Items']],[(x['Name']) for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']])
-    print('===== Sammlung 303'); info('vorher',b); un(b); info('danach',b); scan(); time.sleep(8); info('nach Scan',b); ref(b); info('alle ersetzen',b)
-    for name,q in (('Matrix (1999)',{}),('Hand (2001)',{}),('Bilder (2003)',{'removeLocalImages':'true'}),('Plugin (1999)',{})):
-        d='Filme/'+name; i=find(name); print('=====',name); req('POST','/UserPlayedItems/'+i,{'userId':uid})
-        f=[x for x in ls(d) if x.endswith('.nfo')][0]; old=rd(d+'/'+f); info('vorher',i); print('   ',ls(d)); un(i,**q); info('danach',i); print('   ',ls(d)); new=rd(d+'/'+f)
-        print('    NFO jetzt:'); print('\n'.join('      '+l[:110] for l in new.splitlines()[:40]))
-        ref(i); info('alle ersetzen',i); print('    NFO unveraendert',rd(d+'/'+f)==new)
-    scan(); time.sleep(5); info('Matrix nach Scan',find('Matrix (1999)'))
-    i=find('Matrix (1999)'); r=req('POST','/Items/RemoteSearch/Movie',None,{'ItemId':i,'SearchInfo':{'Name':'Alien','Year':1979}}); req('POST','/Items/RemoteSearch/Apply/'+i,{'replaceAllImages':'true'},r[0]); time.sleep(3); info('wieder identifiziert',i); print('    sorttitle',[l.strip() for f in ls('Filme/Matrix (1999)') if f.endswith('.nfo') for l in open(M+'Filme/Matrix (1999)/'+f) if 'sorttitle' in l]); print('    unmatched in NFO','unmatched' in rd('Filme/Matrix (1999)/'+[x for x in ls('Filme/Matrix (1999)') if x.endswith('.nfo')][0]))
-    print('===== Serie'); s=find('Firefly','Series'); e=items('Episode'); info('vorher',s); [info('Folge',x['Id']) for x in e[:2]]; un(s); info('danach',s); [info('Folge',x['Id']) for x in items('Episode')[:2]]; [info('Staffel',x['Id']) for x in items('Season')]
-    print(rd('Serien/Firefly/tvshow.nfo')[:700]); print(open([os.path.join(p,f) for p,_,fs in os.walk(M+'Serien') for f in fs if 'E01' in f and f.endswith('.nfo')][0]).read()[:600]); ref(s); info('alle ersetzen',s); info('Folge',items('Episode')[0]['Id'])
-    for v in ('true','false'): print('===== isMatched',v,sorted(os.path.basename(x['Path']) for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie,Series','Fields':'Path','isMatched':v})['Items']))
-    print('Sammlungen',[(b['Name'],req('GET','/Items',{'userId':uid,'ParentId':b['Id']})['TotalRecordCount']) for b in items('BoxSet')])
-    open('/b/ui.json','w').write(json.dumps({'base':base,'id':find('Ui (2005)')}))
+    scan(); time.sleep(10); open('/b/ui.json','w').write(json.dumps({'base':base}))
