@@ -842,6 +842,11 @@ namespace MediaBrowser.Providers.Manager
         /// <inheritdoc/>
         public async Task AddCollectionToMetadataFilesAsync(IEnumerable<BaseItem> items, string name, CancellationToken cancellationToken)
         {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
             var failedCount = 0;
             string? firstError = null;
             string? firstPath = null;
