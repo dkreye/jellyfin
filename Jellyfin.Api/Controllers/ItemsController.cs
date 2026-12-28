@@ -171,6 +171,7 @@ public class ItemsController : BaseJellyfinApiController
     /// <param name="maxUserRating">Optional filter by the highest rating given by the user, 0-10.</param>
     /// <param name="minNfoRating">Optional filter by the lowest "userrating" of the NFO, 0-10.</param>
     /// <param name="maxNfoRating">Optional filter by the highest "userrating" of the NFO, 0-10.</param>
+    /// <param name="isMatched">Optional filter by items that have an id of any online database, also one of a plugin, or none.</param>
     /// <returns>A <see cref="QueryResult{BaseItemDto}"/> with the items.</returns>
     [HttpGet("Items")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -266,7 +267,8 @@ public class ItemsController : BaseJellyfinApiController
         [FromQuery] double? minUserRating = null,
         [FromQuery] double? maxUserRating = null,
         [FromQuery] double? minNfoRating = null,
-        [FromQuery] double? maxNfoRating = null)
+        [FromQuery] double? maxNfoRating = null,
+        [FromQuery] bool? isMatched = null)
     {
         var isApiKey = User.GetIsApiKey();
         // if api key is used (auth.IsApiKey == true), then `user` will be null throughout this method
@@ -462,6 +464,7 @@ public class ItemsController : BaseJellyfinApiController
             MaxUserRating = maxUserRating,
             MinNfoRating = minNfoRating,
             MaxNfoRating = maxNfoRating,
+            IsMatched = isMatched,
             ParentId = parentId ?? Guid.Empty,
             IndexNumber = indexNumber,
             ParentIndexNumber = parentIndexNumber,

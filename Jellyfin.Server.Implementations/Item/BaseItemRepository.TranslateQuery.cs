@@ -1099,6 +1099,15 @@ public sealed partial class BaseItemRepository
                 : baseQuery.Where(e => e.Provider!.All(f => f.ProviderId.ToLower() != TmdbProviderName));
         }
 
+        if (filter.IsMatched.HasValue)
+        {
+            // The id of the collection is not one of the item, and an NFO can give it alone
+            var collectionProviderName = nameof(MetadataProvider.TmdbCollection);
+            baseQuery = filter.IsMatched.Value
+                ? baseQuery.Where(e => e.Provider!.Any(f => f.ProviderId != collectionProviderName && f.ProviderValue != string.Empty))
+                : baseQuery.Where(e => !e.Provider!.Any(f => f.ProviderId != collectionProviderName && f.ProviderValue != string.Empty));
+        }
+
         if (filter.HasTvdbId.HasValue)
         {
             baseQuery = filter.HasTvdbId.Value

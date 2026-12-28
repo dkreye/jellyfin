@@ -215,6 +215,16 @@ namespace MediaBrowser.Controller.Providers
         Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Removes the match of a movie, series or collection with online databases, also from its metadata file.
+        /// None is asked again until the item is identified.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="removeLocalImages">Whether to also delete the images next to the media.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Gets the metadata options.
         /// </summary>
         /// <param name="item">The item.</param>

@@ -639,6 +639,11 @@ namespace MediaBrowser.Controller.Entities
         public IReadOnlyList<ItemRating> Ratings { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether a user said that no online database has this item, so none is asked.
+        /// </summary>
+        public bool IsUnmatched { get; set; }
+
+        /// <summary>
         /// Gets the "userrating" of the NFO. Null when there is none.
         /// </summary>
         /// <value>The rating, 0-10.</value>
