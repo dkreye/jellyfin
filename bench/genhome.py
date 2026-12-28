@@ -10,5 +10,6 @@ v('Filme/303 Zwei (2019)/303 Zwei (2019).mkv'); w('Filme/303 Zwei (2019)/303 Zwe
 v('Filme/Matrix (1999)/Matrix (1999).mkv'); v('Filme/Bilder (2003)/Bilder (2003).mkv'); v('Filme/Ui (2005)/Ui (2005).mkv')
 v('Filme/Hand (2001)/Hand (2001) {edition-Meine}.mkv'); w('Filme/Hand (2001)/Hand (2001) {edition-Meine}.nfo','<movie>\n  <!-- von Hand -->\n  <title>Mein Urlaub</title>\n  <plot>Selbst geschrieben</plot>\n  <genre>Eigenes</genre>\n  <genre>Action</genre>\n  <tag>topic-Urlaub</tag>\n  <userrating>8</userrating>\n  <uniqueid type="tmdb">603</uniqueid>\n</movie>\n')
 v('Serien/Firefly/Season 01/Firefly S01E01.mkv'); v('Serien/Firefly/Season 01/Firefly S01E02.mkv')
+v('Filme/Matrix/Matrix (1999).mkv'); w('Filme/Matrix/movie.nfo','<movie>\\n  <title>Matrix</title>\\n  <year>1999</year>\\n  <genre>Action</genre>\\n  <uniqueid type="tmdb">603</uniqueid>\\n  <theporndbid>9</theporndbid>\\n</movie>\\n')
 w('Serien/Firefly/Season 01/Firefly S01E02.nfo','<episodedetails>\n  <title>Meine Folge</title>\n  <season>1</season>\n  <episode>2</episode>\n</episodedetails>\n')
 os.system('chmod -R a+rwX '+root)
