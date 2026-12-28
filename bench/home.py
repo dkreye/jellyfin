@@ -58,9 +58,10 @@ if mode=='setup':
     scan(); time.sleep(15); print('Sammlung',[(b['Name'],b['Id'][:5]) for b in items('BoxSet')]); info('303 original',items('BoxSet')[0]['Id'])
 else:
     def neu(p): os.makedirs(os.path.dirname(M+p),exist_ok=True); os.link(M+'src.mkv',M+p)
-    neu('Filme/Der Pate (1972)/Der Pate (1972).mkv'); os.system('chmod -R a+rwX /b/media'); scan(); time.sleep(12)
+    neu('Filme/Der Pate (1972)/Der Pate (1972).mkv'); neu('Filme/La strada (1954)/La strada (1954).mkv'); neu('Filme/Die Verachtung (1963)/Die Verachtung (1963).mkv'); neu('Filme/La La Land (2016)/La La Land (2016).mkv'); os.system('chmod -R a+rwX /b/media'); scan(); time.sleep(12)
     b=[x['Id'] for x in items('BoxSet') if x['Name']=='303'][0]
     i=find('Der Pate'); d=req('GET','/Items/'+i,{'userId':uid}); print('===== Sortiertitel neu:',d['Name'],'|',d.get('ForcedSortName'),'|',d.get('SortName'),[l.strip() for l in open(M+'Filme/Der Pate (1972)/Der Pate (1972).nfo') if 'sorttitle' in l])
+    print('Sortiertitel',[(x['Name'],x.get('ForcedSortName')) for x in (req('GET','/Items/'+m['Id'],{'userId':uid}) for m in items())])
     print('Reihenfolge',[x['Name'] for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie','SortBy':'SortName'})['Items']],[(x['Name']) for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','SortBy':'SortName'})['Items']])
     print('===== Sammlung 303'); info('vorher',b); un(b); info('danach',b); scan(); time.sleep(8); info('nach Scan',b); ref(b); info('alle ersetzen',b)
     for name,q in (('Matrix (1999)',{}),('Hand (2001)',{}),('Bilder (2003)',{'removeLocalImages':'true'}),('Matrix/',{})):
