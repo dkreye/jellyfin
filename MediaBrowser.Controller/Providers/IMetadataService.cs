@@ -1,6 +1,7 @@
 #pragma warning disable CS1591
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
@@ -38,5 +39,14 @@ namespace MediaBrowser.Controller.Providers
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Task.</returns>
         Task<ItemUpdateType> RefreshMetadata(BaseItem item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Gets what the online databases have about an item, without changing it.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The metadata, or null if there is none.</returns>
+        Task<(BaseItem Item, IReadOnlyList<PersonInfo> People)?> GetOnlineMetadataAsync(BaseItem item, CancellationToken cancellationToken)
+            => Task.FromResult<(BaseItem Item, IReadOnlyList<PersonInfo> People)?>(null);
     }
 }

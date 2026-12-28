@@ -82,7 +82,7 @@ public sealed class NfoSaverKeepTests : IDisposable
         var movie = new Movie { Path = Path.Combine(_folder, "Film.mkv"), Name = "Alt", Overview = "Online" };
         var previous = saver.GetContent(movie);
         movie.Name = "Neu";
-        await saver.UpdateAsync(movie, previous, TestContext.Current.CancellationToken);
+        await saver.UpdateAsync(movie, previous, null, TestContext.Current.CancellationToken);
 
         Assert.Equal("<movie>\n  <title>Neu</title>\n  <eigenes>1</eigenes>\n</movie>\n", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
         Assert.Equal(path, Assert.Single(Directory.GetFiles(_folder)));

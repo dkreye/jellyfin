@@ -150,6 +150,57 @@ public class NfoUpdaterTests
         => Assert.Equal(expected, NfoUpdater.Update(before, null, Parse("<title>Neu</title><tmdbid>2</tmdbid>")));
 
     [Fact]
+    public void RemoveMatch_KeepsWhatIsNotOfTheMatch()
+    {
+        // One genre and the actor are those of the match, the plot was written by hand. Title and collections always stay
+        var match = Parse("<title>Falsch</title><plot>Online</plot><genre>Krimi</genre><tag>online</tag><actor><name>Anna</name><role>Eva</role><type>Actor</type><sortorder>0</sortorder></actor><set><name>Favoriten</name></set>");
+
+        var nfo = NfoUpdater.RemoveMatch(Nfo + "\nhttps://www.themoviedb.org/movie/1\n", match, "movie", true);
+        var result = Root(nfo);
+
+        Assert.Equal("Falsch", Assert.Single(result.Elements("title")).Value);
+        Assert.Equal("Alt", Assert.Single(result.Elements("plot")).Value);
+        Assert.Equal("Drama", Assert.Single(result.Elements("genre")).Value);
+        Assert.Equal("alt", Assert.Single(result.Elements("tag")).Value);
+        Assert.Empty(result.Elements("actor"));
+        Assert.Empty(result.Elements("uniqueid"));
+        Assert.Empty(result.Elements("imdbid"));
+        Assert.Empty(result.Elements("thumb"));
+        Assert.Equal("Favoriten", Assert.Single(result.Elements("set")).Value);
+        Assert.Equal("Kinofassung", Assert.Single(result.Elements("edition")).Value);
+        Assert.Equal("9", Assert.Single(result.Elements("userrating")).Value);
+        Assert.Equal("bleibt", Assert.Single(result.Elements("eigenes")).Value);
+        Assert.Equal("true", Assert.Single(result.Elements("unmatched")).Value);
+        Assert.Contains("<!-- meine Sammlungen -->", nfo, StringComparison.Ordinal);
+        Assert.DoesNotContain("themoviedb", nfo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RemoveMatch_MatchUnknown_OnlyIds()
+        => Assert.Equal(
+            "<episodedetails>\n  <title>Folge</title>\n</episodedetails>",
+            NfoUpdater.RemoveMatch("<episodedetails>\n  <title>Folge</title>\n  <uniqueid type=\"tvdb\">5</uniqueid>\n</episodedetails>", null, "episodedetails", false));
+
+    [Fact]
+    public void IdsOfPlugins_AreRemoved()
+    {
+        const string Before = "<movie>\n  <title>Alt</title>\n  <theporndbid>5</theporndbid>\n  <eigeneid>7</eigeneid>\n</movie>";
+
+        Assert.Equal(
+            "<movie>\n  <title>Alt</title>\n  <eigeneid>7</eigeneid>\n</movie>",
+            NfoUpdater.RemoveMatch(Before, null, "movie", false, ["ThePornDB"]));
+        Assert.Equal(
+            "<movie>\n  <title>Neu</title>\n  <eigeneid>7</eigeneid>\n</movie>",
+            NfoUpdater.Update(Before, null, Parse("<title>Neu</title>"), ["ThePornDB"]));
+    }
+
+    [Fact]
+    public void Identified_IsNoLongerUnmatched()
+        => Assert.Equal(
+            "<movie>\n  <title>Neu</title>\n</movie>",
+            NfoUpdater.Update("<movie>\n  <title>Alt</title>\n  <unmatched>true</unmatched>\n</movie>", null, Parse("<title>Neu</title>")));
+
+    [Fact]
     public void SeveralEpisodes_AreRejected()
         => Assert.Throws<XmlException>(() => NfoUpdater.Update(
             "<episodedetails><title>1</title></episodedetails>\n<episodedetails><title>2</title></episodedetails>",

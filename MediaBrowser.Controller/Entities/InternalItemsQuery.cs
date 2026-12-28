@@ -127,6 +127,7 @@ namespace MediaBrowser.Controller.Entities
             || IsVirtualItem.HasValue
             || HasImdbId.HasValue
             || HasTmdbId.HasValue
+            || IsMatched.HasValue
             || HasTvdbId.HasValue
             || HasOverview.HasValue
             || HasOfficialRating.HasValue
@@ -268,6 +269,11 @@ namespace MediaBrowser.Controller.Entities
         public bool? HasOverview { get; set; }
 
         public bool? HasTmdbId { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the items must have an id of any online database, also one of a plugin, or none.
+        /// </summary>
+        public bool? IsMatched { get; set; }
 
         public bool? HasOfficialRating { get; set; }
 

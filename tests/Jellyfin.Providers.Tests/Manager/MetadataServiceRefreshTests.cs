@@ -256,6 +256,36 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal(9, Assert.Single(item.Ratings).Value);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task RefreshWithProviders_Unmatched_AsksNoOnlineProvider(bool isNotedInNfo)
+        {
+            var item = new Movie { Name = "File name", ProductionYear = 2001, IsUnmatched = !isNotedInNfo };
+            item.SetProviderId(MetadataProvider.Tmdb, "1");
+
+            var nfo = new Movie { Overview = "nfo overview", IsUnmatched = isNotedInNfo };
+            nfo.SetProviderId(MetadataProvider.Imdb, "tt0113375");
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = nfo });
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+
+            await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh, ReplaceAllMetadata = true },
+                [local.Object, remote.Object]).ConfigureAwait(true);
+
+            remote.Verify(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()), Times.Never);
+            Assert.True(item.IsUnmatched);
+            Assert.Equal("nfo overview", item.Overview);
+            Assert.Empty(item.ProviderIds);
+            Assert.Equal(2001, item.ProductionYear);
+        }
+
         [Fact]
         public async Task RefreshWithProviders_ForeignProviderId_NotStored()
         {

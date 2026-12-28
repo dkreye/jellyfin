@@ -662,6 +662,12 @@ namespace MediaBrowser.Controller.Entities
                 }
             }
 
+            if (query.IsMatched.HasValue
+                && query.IsMatched.Value != item.ProviderIds.Any(i => !string.IsNullOrEmpty(i.Value) && !string.Equals(i.Key, nameof(MetadataProvider.TmdbCollection), StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
             if (query.HasTvdbId.HasValue)
             {
                 var filterValue = query.HasTvdbId.Value;

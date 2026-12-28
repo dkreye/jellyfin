@@ -41,7 +41,7 @@ internal sealed class NfoUpdater
     [
         "title", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
         "mpaa", "customrating", "ratings", "rating", "criticrating", "genre", "tag", "studio", "country", "trailer",
-        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart"
+        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "unmatched"
     ];
 
     /// <summary>
@@ -57,19 +57,30 @@ internal sealed class NfoUpdater
     /// </summary>
     private static readonly HashSet<string> _onlyExisting = new(StringComparer.Ordinal) { "outline", "episodeguide", "art" };
 
-    private static readonly HashSet<string> _knownIds = new(StringComparer.Ordinal)
+    /// <summary>
+    /// The fields nobody writes by hand, and that may have changed online since.
+    /// </summary>
+    private static readonly HashSet<string> _onlineFields = new(StringComparer.Ordinal)
+    {
+        "ratings", "rating", "criticrating", "trailer", "episodeguide", "thumb", "fanart"
+    };
+
+    private static readonly HashSet<string> _knownIds = new(StringComparer.OrdinalIgnoreCase)
     {
         "imdbid", "imdb_id", "tmdbid", "tvdbid", "tvrageid", "tvcomid", "zap2itid", "rottentomatoesid",
         "collectionnumber", "tmdbcolid", "tmdbcol", "audiodbartistid", "audiodbalbumid", "musicbrainzartistid",
         "musicbrainzalbumartistid", "musicbrainzalbumid", "musicbrainzreleasegroupid"
     };
 
+    private readonly HashSet<string> _idNames;
     private readonly XElement _root;
     private readonly string _indent;
     private bool _isChanged;
 
-    private NfoUpdater(XElement root)
+    private NfoUpdater(XElement root, IEnumerable<string>? idKeys)
     {
+        // Plugins have ids of their own
+        _idNames = new HashSet<string>(_knownIds.Concat((idKeys ?? []).Select(i => i + "id")), StringComparer.OrdinalIgnoreCase);
         _root = root;
         _indent = GetIndent(root);
     }
@@ -80,19 +91,14 @@ internal sealed class NfoUpdater
     /// <param name="nfo">The content of the NFO.</param>
     /// <param name="previous">The entries before an edit, or null if the item was identified.</param>
     /// <param name="current">The entries now.</param>
+    /// <param name="idKeys">The keys of the providers that may have an id in the NFO, in addition to the usual ones.</param>
     /// <returns>The new content.</returns>
     /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string Update(string nfo, XElement? previous, XElement current)
+    public static string Update(string nfo, XElement? previous, XElement current, IEnumerable<string>? idKeys = null)
     {
         var (xml, tail) = Split(nfo, current.Name.LocalName);
-
-        XDocument document;
-        using (var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false }))
-        {
-            document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
-        }
-
-        var updater = new NfoUpdater(document.Root!);
+        var document = Load(xml);
+        var updater = new NfoUpdater(document.Root!, idKeys);
         if (previous is null)
         {
             updater.ReplaceTitle(current);
@@ -114,6 +120,37 @@ internal sealed class NfoUpdater
         }
 
         return Write(document, xml) + tail;
+    }
+
+    /// <summary>
+    /// Removes a wrong match from an NFO.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="match">The entries of the match, or null if they are not known.</param>
+    /// <param name="rootName">The name of the root element.</param>
+    /// <param name="isUnmatched">Whether to note that no online database has the item.</param>
+    /// <param name="idKeys">The keys of the providers that may have an id in the NFO, in addition to the usual ones.</param>
+    /// <returns>The new content.</returns>
+    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
+    public static string RemoveMatch(string nfo, XElement? match, string rootName, bool isUnmatched, IEnumerable<string>? idKeys = null)
+    {
+        var (xml, tail) = Split(nfo, rootName);
+        var document = Load(xml);
+        var updater = new NfoUpdater(document.Root!, idKeys);
+        updater.RemoveMatch(match);
+        if (isUnmatched)
+        {
+            updater.Replace("unmatched", [new XElement("unmatched", "true")], false);
+        }
+
+        // The parser reads the ids of links after the XML
+        return Write(document, xml) + (tail.Contains("://", StringComparison.Ordinal) ? string.Empty : tail);
+    }
+
+    private static XDocument Load(string xml)
+    {
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });
+        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
     private static (string Xml, string Tail) Split(string nfo, string rootName)
@@ -199,7 +236,7 @@ internal sealed class NfoUpdater
             case "tmdbcol":
                 return "tmdbcollection";
             default:
-                return name.EndsWith("id", StringComparison.Ordinal) ? name[..^2] : null;
+                return name.EndsWith("id", StringComparison.OrdinalIgnoreCase) ? name[..^2].ToLowerInvariant() : null;
         }
     }
 
@@ -242,6 +279,44 @@ internal sealed class NfoUpdater
         return name.Contains("tomato", StringComparison.OrdinalIgnoreCase) && !name.Contains("audience", StringComparison.OrdinalIgnoreCase);
     }
 
+    private void RemoveMatch(XElement? match)
+    {
+        // The writer has several names for one thing, the file may have any
+        var entries = (match?.Elements() ?? [])
+            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
+            .Select(i => GetField(i) + GetText(i))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var isPlotRemoved = false;
+        foreach (var element in _root.Elements().ToList())
+        {
+            var name = element.Name.LocalName;
+            var field = GetField(element);
+            var isId = name is "uniqueid" || _idNames.Contains(name) || (name is "id" && GetProvider(element) is not null);
+            if (isId || _onlineFields.Contains(field) || (_titleFields.Contains(field) && field is not ("title" or "originaltitle") && entries.Contains(field + GetText(element))))
+            {
+                isPlotRemoved |= string.Equals(field, "plot", StringComparison.Ordinal);
+                Remove(element);
+            }
+        }
+
+        if (isPlotRemoved)
+        {
+            Replace("outline", [], false);
+        }
+
+        foreach (var provider in new[] { "imdb", "tmdb", "tvdb" })
+        {
+            SetId(provider, null);
+        }
+    }
+
+    private static string GetText(XElement element)
+    {
+        var key = GetKey(element);
+        return key[key.IndexOf('|', StringComparison.Ordinal)..];
+    }
+
     private void ReplaceTitle(XElement current)
     {
         _isChanged = true;
@@ -256,7 +331,7 @@ internal sealed class NfoUpdater
         foreach (var element in _root.Elements().ToList())
         {
             var name = element.Name.LocalName;
-            var isId = name is "uniqueid" or "id" || _knownIds.Contains(name);
+            var isId = name is "uniqueid" or "id" || _idNames.Contains(name);
             if (isId && GetProvider(element) is { } provider && !ids.ContainsKey(provider))
             {
                 Remove(element);

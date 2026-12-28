@@ -1421,6 +1421,11 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
+            if (request.IsMatched.HasValue)
+            {
+                return false;
+            }
+
             if (request.HasTmdbId.HasValue)
             {
                 return false;

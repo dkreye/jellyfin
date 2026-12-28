@@ -40,6 +40,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             "plot",
             "customrating",
             "lockdata",
+            "unmatched",
             "dateadded",
             "title",
             "rating",
@@ -238,13 +239,13 @@ namespace MediaBrowser.XbmcMetadata.Savers
         }
 
         /// <inheritdoc />
-        public XElement GetContent(BaseItem item)
+        public XElement GetContent(BaseItem item, IReadOnlyList<PersonInfo>? people = null)
         {
             using var stream = new MemoryStream();
             using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = Encoding.UTF8, CloseOutput = false }))
             {
                 writer.WriteStartElement(GetRootElementName(item));
-                AddCommonNodes(item, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager);
+                AddCommonNodes(item, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager, people);
                 WriteCustomElements(item, writer);
                 writer.WriteEndElement();
             }
@@ -254,7 +255,14 @@ namespace MediaBrowser.XbmcMetadata.Savers
         }
 
         /// <inheritdoc />
-        public async Task UpdateAsync(BaseItem item, XElement? previous, CancellationToken cancellationToken)
+        public Task UpdateAsync(BaseItem item, XElement? previous, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.Update(nfo, previous, GetContent(item), idKeys), cancellationToken);
+
+        /// <inheritdoc />
+        public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), isUnmatched, idKeys), cancellationToken);
+
+        private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken)
         {
             // The first file is the one that is read
             var path = GetReadPaths(item).FirstOrDefault(File.Exists);
@@ -272,7 +280,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             try
             {
                 content = new UTF8Encoding(false, true).GetString(bytes, hasPreamble ? preamble.Length : 0, bytes.Length - (hasPreamble ? preamble.Length : 0));
-                newContent = NfoUpdater.Update(content, previous, GetContent(item));
+                newContent = change(content);
             }
             catch (Exception ex) when (ex is XmlException or DecoderFallbackException)
             {
@@ -543,7 +551,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             ILibraryManager libraryManager,
             IUserManager userManager,
             IUserDataManager userDataRepo,
-            IServerConfigurationManager config)
+            IServerConfigurationManager config,
+            IReadOnlyList<PersonInfo>? people = null)
         {
             var writtenProviderIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -578,6 +587,11 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             writer.WriteElementString("lockdata", item.IsLocked.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
 
+            if (item.IsUnmatched)
+            {
+                writer.WriteElementString("unmatched", "true");
+            }
+
             if (item.LockedFields.Length > 0)
             {
                 writer.WriteElementString("lockedfields", string.Join('|', item.LockedFields));
@@ -597,7 +611,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 writer.WriteElementString("originallanguage", item.OriginalLanguage);
             }
 
-            var people = libraryManager.GetPeople(item);
+            people ??= libraryManager.GetPeople(item);
 
             var directors = people
                 .Where(i => i.IsType(PersonKind.Director))

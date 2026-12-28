@@ -112,6 +112,12 @@ namespace MediaBrowser.Providers.Manager
                 }
             }
 
+            if (refreshOptions.ReplaceAllImages && UnmatchedItem.IsUnmatched(item))
+            {
+                // Its images are not from an online database, so none would come back
+                refreshOptions = new MetadataRefreshOptions(refreshOptions) { ReplaceAllImages = false };
+            }
+
             if (refreshOptions.RemoveOldMetadata && refreshOptions.ReplaceAllImages)
             {
                 if (ImageProvider.RemoveImages(item))
@@ -888,7 +894,18 @@ namespace MediaBrowser.Providers.Manager
 
             var hasRemoteMetadata = false;
             var isLocalLocked = temp.Item.IsLocked;
-            if (!isLocalLocked && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
+            var isUnmatched = temp.Item.IsUnmatched || UnmatchedItem.IsUnmatched(item);
+            if (isUnmatched)
+            {
+                // An NFO that cannot be changed may still have them, and so may the path
+                temp.Item.ProviderIds.Clear();
+                item.ProviderIds.Clear();
+
+                // Read from the path, which no provider will do again
+                temp.Item.ProductionYear ??= item.ProductionYear;
+            }
+
+            if (!isLocalLocked && !isUnmatched && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
             {
                 var remoteProviders = providers.OfType<IRemoteMetadataProvider<TItemType, TIdType>>();
 
@@ -959,6 +976,34 @@ namespace MediaBrowser.Providers.Manager
             }
 
             return refreshResult;
+        }
+
+        /// <inheritdoc />
+        public async Task<(BaseItem Item, IReadOnlyList<PersonInfo> People)?> GetOnlineMetadataAsync(BaseItem item, CancellationToken cancellationToken)
+        {
+            var id = ((TItemType)item).GetLookupInfo();
+
+            // The providers may add ids
+            id.ProviderIds = new Dictionary<string, string>(id.ProviderIds, StringComparer.OrdinalIgnoreCase);
+
+            var result = new MetadataResult<TItemType> { Item = CreateNew() };
+            result.Item.Id = item.Id;
+            result.Item.Path = item.Path;
+            result.Item.ParentId = item.ParentId;
+            result.Item.IsInMixedFolder = item.IsInMixedFolder;
+            if (result.Item is IHasSeries child && item is IHasSeries itemChild)
+            {
+                child.SeriesName = itemChild.SeriesName;
+                child.SeriesId = itemChild.SeriesId;
+            }
+
+            var providers = ProviderManager.GetMetadataProviders<TItemType>(item, LibraryManager.GetLibraryOptions(item))
+                .OfType<IRemoteMetadataProvider<TItemType, TIdType>>();
+            var refreshResult = await ExecuteRemoteProviders(result, item.Path ?? item.Name, false, id, providers, cancellationToken).ConfigureAwait(false);
+
+            return refreshResult.UpdateType.HasFlag(ItemUpdateType.MetadataDownload)
+                ? (result.Item, result.People ?? [])
+                : null;
         }
 
         /// <summary>
@@ -1398,6 +1443,8 @@ namespace MediaBrowser.Providers.Manager
             {
                 target.CriticRating = source.CriticRating;
             }
+
+            target.IsUnmatched |= source.IsUnmatched;
 
             // Ratings of other sources stay when data is replaced: the MDBList task owns them, not a metadata provider
             target.Ratings = replaceData

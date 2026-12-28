@@ -231,6 +231,45 @@ public class ItemLookupController : BaseJellyfinApiController
     }
 
     /// <summary>
+    /// Removes the match of a movie, series or collection with online databases. None is asked again until the item is identified.
+    /// </summary>
+    /// <param name="itemId">Item id.</param>
+    /// <param name="removeLocalImages">Optional. Whether to also delete the images next to the media. Default: False.</param>
+    /// <response code="204">Match removed.</response>
+    /// <response code="400">Items of this type cannot be identified.</response>
+    /// <response code="404">Item not found.</response>
+    /// <returns>A <see cref="NoContentResult"/>.</returns>
+    [HttpPost("Items/{itemId}/Unmatch")]
+    [Authorize(Policy = Policies.RequiresElevation)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult> UnmatchItem([FromRoute, Required] Guid itemId, [FromQuery] bool removeLocalImages = false)
+    {
+        var item = _libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId());
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        if (item is not (Movie or Series or BoxSet))
+        {
+            return BadRequest();
+        }
+
+        // It may be one of several selected items, and what was edited since must not get lost
+        if (item.IsUnmatched)
+        {
+            return NoContent();
+        }
+
+        _logger.LogInformation("Removing the match of item {ItemId}-{ItemName}: {@ProviderIds}", item.Id, item.Name, item.ProviderIds);
+        await _providerManager.UnmatchAsync(item, removeLocalImages, CancellationToken.None).ConfigureAwait(false);
+
+        return NoContent();
+    }
+
+    /// <summary>
     /// Applies search criteria to an item and refreshes metadata.
     /// </summary>
     /// <param name="itemId">Item id.</param>
@@ -265,6 +304,7 @@ public class ItemLookupController : BaseJellyfinApiController
 
         // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.SetProviderIds(searchResult.ProviderIds);
+        item.IsUnmatched = false;
         await _providerManager.RefreshFullItem(
             item,
             new MetadataRefreshOptions(new DirectoryService(_fileSystem))

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
@@ -14,15 +15,28 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     /// Gets the entries a file of the item would have now.
     /// </summary>
     /// <param name="item">The item.</param>
+    /// <param name="people">The people of the item, or null for the stored ones.</param>
     /// <returns>The entries.</returns>
-    XElement GetContent(BaseItem item);
+    XElement GetContent(BaseItem item, IReadOnlyList<PersonInfo>? people = null);
 
     /// <summary>
     /// Changes the existing file of an item. Everything else in it stays as it is.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="previous">The entries before an edit, to write only what differs now. Null if the item was identified: then all entries that describe the title are replaced.</param>
+    /// <param name="idKeys">The keys of the providers that may have an id in the file, in addition to the usual ones.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
-    Task UpdateAsync(BaseItem item, XElement? previous, CancellationToken cancellationToken);
+    Task UpdateAsync(BaseItem item, XElement? previous, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a wrong match from the existing file of an item: all ids, and the entries that are those of the match.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="match">The entries of the match, or null if they are not known.</param>
+    /// <param name="isUnmatched">Whether to note that no online database has the item.</param>
+    /// <param name="idKeys">The keys of the providers that may have an id in the file, in addition to the usual ones.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
 }
