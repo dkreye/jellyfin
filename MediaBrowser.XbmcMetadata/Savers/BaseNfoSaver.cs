@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
+using System.Xml.Linq;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Extensions;
@@ -28,7 +29,7 @@ using Microsoft.Extensions.Logging;
 
 namespace MediaBrowser.XbmcMetadata.Savers
 {
-    public abstract partial class BaseNfoSaver : IMetadataFileSaver
+    public abstract partial class BaseNfoSaver : IMetadataFileUpdater
     {
         public const string DateAddedFormat = "yyyy-MM-dd HH:mm:ss";
 
@@ -158,7 +159,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => GetLocalSavePath(item);
 
         /// <inheritdoc />
-        /// <remarks>Unlike upstream an existing NFO is never written again, it may be maintained by hand.</remarks>
+        /// <remarks>Unlike upstream an existing NFO is never written anew, it may be maintained by hand. See <see cref="UpdateAsync"/>.</remarks>
         public bool HasFileToKeep(BaseItem item)
             => GetReadPaths(item).Any(File.Exists);
 
@@ -234,6 +235,65 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
                 await SaveToFileAsync(memoryStream, path, cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        /// <inheritdoc />
+        public XElement GetContent(BaseItem item)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = XmlWriter.Create(stream, new XmlWriterSettings { Encoding = Encoding.UTF8, CloseOutput = false }))
+            {
+                writer.WriteStartElement(GetRootElementName(item));
+                AddCommonNodes(item, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager);
+                WriteCustomElements(item, writer);
+                writer.WriteEndElement();
+            }
+
+            stream.Position = 0;
+            return XElement.Load(stream);
+        }
+
+        /// <inheritdoc />
+        public async Task UpdateAsync(BaseItem item, XElement? previous, CancellationToken cancellationToken)
+        {
+            // The first file is the one that is read
+            var path = GetReadPaths(item).FirstOrDefault(File.Exists);
+            if (path is null)
+            {
+                return;
+            }
+
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+            var preamble = Encoding.UTF8.GetPreamble();
+            var hasPreamble = bytes.AsSpan().StartsWith(preamble);
+
+            string content;
+            string newContent;
+            try
+            {
+                content = new UTF8Encoding(false, true).GetString(bytes, hasPreamble ? preamble.Length : 0, bytes.Length - (hasPreamble ? preamble.Length : 0));
+                newContent = NfoUpdater.Update(content, previous, GetContent(item));
+            }
+            catch (Exception ex) when (ex is XmlException or DecoderFallbackException)
+            {
+                Logger.LogWarning(ex, "{Path} is not changed because it cannot be read as a single XML document in UTF-8", path);
+                return;
+            }
+
+            if (string.Equals(content, newContent, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            using var stream = new MemoryStream();
+            if (hasPreamble)
+            {
+                stream.Write(preamble);
+            }
+
+            stream.Write(Encoding.UTF8.GetBytes(newContent));
+            stream.Position = 0;
+            await SaveToFileAsync(stream, path, cancellationToken).ConfigureAwait(false);
         }
 
         private async Task SaveToFileAsync(Stream stream, string path, CancellationToken cancellationToken)

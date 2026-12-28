@@ -1,0 +1,162 @@
+using System;
+using System.Xml;
+using System.Xml.Linq;
+using MediaBrowser.XbmcMetadata.Savers;
+using Xunit;
+
+namespace Jellyfin.XbmcMetadata.Tests.Savers;
+
+public class NfoUpdaterTests
+{
+    private const string Nfo = """
+        <?xml version="1.0" encoding="utf-8" standalone="yes"?>
+        <!-- von Hand -->
+        <movie>
+            <title>Falsch</title>
+            <plot>Alt</plot>
+            <!-- meine Sammlungen -->
+            <set><name>Favoriten</name></set>
+            <tag>alt</tag>
+            <edition>Kinofassung</edition>
+            <userrating>9</userrating>
+            <eigenes a="1">bleibt</eigenes>
+            <genre>Drama</genre>
+            <genre>Krimi</genre>
+            <uniqueid type="tmdb" default="true">1</uniqueid>
+            <uniqueid type="trakt">7</uniqueid>
+            <imdbid>tt1</imdbid>
+            <thumb aspect="poster">https://example.org/falsch.jpg</thumb>
+            <actor>
+                <name>Anna</name>
+                <role>Eva</role>
+                <thumb>anna.jpg</thumb>
+            </actor>
+        </movie>
+        """;
+
+    [Fact]
+    public void Edit_OnlyChangedEntries()
+    {
+        var previous = Parse("<title>Falsch</title><plot>Alt</plot><tagline>online</tagline><genre>Drama</genre><genre>Krimi</genre><lockdata>false</lockdata>");
+        var current = Parse("<title>Richtig</title><plot>Alt</plot><tagline>online</tagline><genre>Drama</genre><genre>Thriller</genre><lockdata>false</lockdata>");
+
+        var expected = Nfo
+            .Replace("<title>Falsch</title>", "<title>Richtig</title>", StringComparison.Ordinal)
+            .Replace("<genre>Krimi</genre>", "<genre>Thriller</genre>", StringComparison.Ordinal);
+        Assert.Equal(expected, NfoUpdater.Update(Nfo, previous, current));
+    }
+
+    [Fact]
+    public void Edit_KeepsLineBreaks()
+    {
+        var nfo = Nfo.ReplaceLineEndings("\r\n");
+        var result = NfoUpdater.Update(nfo, Parse("<title>Falsch</title>"), Parse("<title>Richtig</title>"));
+
+        Assert.Equal(nfo.Replace("<title>Falsch</title>", "<title>Richtig</title>", StringComparison.Ordinal), result);
+    }
+
+    [Fact]
+    public void Edit_NothingChanged_SameContent()
+    {
+        const string Unusual = "<movie><title a='1'>Film</title><plot/></movie>";
+        var content = Parse("<title>Film</title>");
+
+        Assert.Equal(Unusual, NfoUpdater.Update(Unusual, content, content));
+    }
+
+    [Fact]
+    public void Edit_NewAndClearedEntries()
+    {
+        const string Before = "<movie>\n  <title>Film</title>\n  <tagline>weg</tagline>\n</movie>\n";
+        var result = NfoUpdater.Update(Before, Parse("<tagline>weg</tagline>"), Parse("<tagline></tagline><studio>A24</studio>"));
+
+        Assert.Equal("<movie>\n  <title>Film</title>\n  <studio>A24</studio>\n</movie>\n", result);
+    }
+
+    [Fact]
+    public void Edit_Actors_KeepsOthersAsTheyAre()
+    {
+        // An edit loses the sort order
+        var previous = Parse("<actor><name>Anna</name><role>Eva</role><type>Actor</type><sortorder>0</sortorder></actor>");
+        var current = Parse("<actor><name>Anna</name><role>Eva</role><type>Actor</type></actor>");
+        Assert.Equal(Nfo, NfoUpdater.Update(Nfo, previous, current));
+
+        current.Add(XElement.Parse("<actor><name>Bernd</name><role>Adam</role><type>Actor</type></actor>"));
+        var result = NfoUpdater.Update(Nfo, previous, current);
+
+        Assert.Contains("<thumb>anna.jpg</thumb>", result, StringComparison.Ordinal);
+        Assert.Contains("\n    <actor>\n        <name>Bernd</name>\n        <role>Adam</role>\n        <type>Actor</type>\n    </actor>\n</movie>", result.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Edit_Ids_KeepTheirForm()
+    {
+        var result = Root(NfoUpdater.Update(Nfo, Parse("<tmdbid>1</tmdbid><imdbid>tt1</imdbid>"), Parse("<tmdbid>2</tmdbid><tvdbid>5</tvdbid>")));
+
+        Assert.Equal("2", result.Element("uniqueid")!.Value);
+        Assert.Equal("true", result.Element("uniqueid")!.Attribute("default")!.Value);
+        Assert.Null(result.Element("tmdbid"));
+        Assert.Null(result.Element("imdbid"));
+        Assert.Equal("5", result.Element("tvdbid")!.Value);
+    }
+
+    [Fact]
+    public void Edit_Rating_FollowsTheListOfRatings()
+    {
+        const string Before = "<movie><rating>5</rating><ratings><rating name=\"imdb\"><value>5</value></rating><rating name=\"tomatometerallcritics\"><value>80</value></rating></ratings></movie>";
+
+        Assert.Equal(
+            "<movie><ratings><rating name=\"imdb\"><value>5</value></rating><rating name=\"tomatometerallcritics\"><value>80</value></rating></ratings><rating>8</rating></movie>",
+            NfoUpdater.Update(Before, Parse("<rating>5</rating>"), Parse("<rating>8</rating>")));
+        Assert.Equal(
+            "<movie><ratings><rating name=\"tomatometerallcritics\"><value>80</value></rating></ratings></movie>",
+            NfoUpdater.Update(Before, Parse("<rating>5</rating>"), Parse(string.Empty)));
+    }
+
+    [Fact]
+    public void Identified_ReplacesTheTitleAndKeepsTheRest()
+    {
+        var current = Parse("<title>Richtig</title><plot>Neu</plot><year>2001</year><tag>neu</tag><genre>Komödie</genre><set><name>Online</name></set><userrating>1</userrating><dateadded>2020-01-01 00:00:00</dateadded><imdbid>tt2</imdbid><tmdbid>2</tmdbid>");
+
+        var nfo = NfoUpdater.Update(Nfo, null, current);
+        var result = Root(nfo);
+
+        Assert.Equal("Richtig", Assert.Single(result.Elements("title")).Value);
+        Assert.Equal("Neu", Assert.Single(result.Elements("plot")).Value);
+        Assert.Equal("2001", Assert.Single(result.Elements("year")).Value);
+        Assert.Equal("neu", Assert.Single(result.Elements("tag")).Value);
+        Assert.Equal("Komödie", Assert.Single(result.Elements("genre")).Value);
+        Assert.Equal("tt2", Assert.Single(result.Elements("imdbid")).Value);
+        Assert.Equal("2", Assert.Single(result.Elements("uniqueid")).Value);
+        Assert.Empty(result.Elements("tmdbid"));
+        Assert.Empty(result.Elements("thumb"));
+        Assert.Empty(result.Elements("actor"));
+        Assert.Empty(result.Elements("dateadded"));
+
+        Assert.Equal("Favoriten", Assert.Single(result.Elements("set")).Value);
+        Assert.Equal("Kinofassung", Assert.Single(result.Elements("edition")).Value);
+        Assert.Equal("9", Assert.Single(result.Elements("userrating")).Value);
+        Assert.Contains("<eigenes a=\"1\">bleibt</eigenes>", nfo, StringComparison.Ordinal);
+        Assert.Contains("<!-- von Hand -->", nfo, StringComparison.Ordinal);
+        Assert.Contains("<!-- meine Sammlungen -->", nfo, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<movie>\n  <title>Alt</title>\n</movie>\nhttps://www.themoviedb.org/movie/1", "<movie>\n  <title>Neu</title>\n  <tmdbid>2</tmdbid>\n</movie>")]
+    [InlineData("https://www.themoviedb.org/movie/1", "<movie>\n  <title>Neu</title>\n  <tmdbid>2</tmdbid>\n</movie>")]
+    [InlineData("<movie/>", "<movie>\n  <title>Neu</title>\n  <tmdbid>2</tmdbid>\n</movie>")]
+    [InlineData("<movie><id IMDB=\"tt1\" TMDB=\"1\">x</id></movie>", "<movie><id TMDB=\"2\">x</id><title>Neu</title></movie>")]
+    public void Identified_OldIdsAreGone(string before, string expected)
+        => Assert.Equal(expected, NfoUpdater.Update(before, null, Parse("<title>Neu</title><tmdbid>2</tmdbid>")));
+
+    [Fact]
+    public void SeveralEpisodes_AreRejected()
+        => Assert.Throws<XmlException>(() => NfoUpdater.Update(
+            "<episodedetails><title>1</title></episodedetails>\n<episodedetails><title>2</title></episodedetails>",
+            null,
+            XElement.Parse("<episodedetails><title>Neu</title></episodedetails>")));
+
+    private static XElement Parse(string content) => XElement.Parse("<movie>" + content + "</movie>");
+
+    private static XElement Root(string nfo) => XDocument.Parse(nfo).Root!;
+}

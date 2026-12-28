@@ -89,6 +89,10 @@ public class ItemUpdateController : BaseJellyfinApiController
             request.DisplayOrder ?? string.Empty,
             StringComparison.OrdinalIgnoreCase);
 
+        // Children get the changed tags and ratings of a series or season, and the lock of any folder
+        var updateMetadataFiles = _providerManager.PrepareMetadataFileEdit(
+            item is Folder parent && (item is Series or Season || isLockedChanged) ? [item, .. parent.GetRecursiveChildren()] : [item]);
+
         // Do this first so that metadata savers can pull the updates from the database.
         if (request.People is not null)
         {
@@ -118,6 +122,8 @@ public class ItemUpdateController : BaseJellyfinApiController
                 await child.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, CancellationToken.None).ConfigureAwait(false);
             }
         }
+
+        await updateMetadataFiles().ConfigureAwait(false);
 
         if (displayOrderChanged)
         {

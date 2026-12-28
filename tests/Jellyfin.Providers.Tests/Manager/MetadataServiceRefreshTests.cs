@@ -16,6 +16,7 @@ using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Dto;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
+using MediaBrowser.Model.Providers;
 using MediaBrowser.Providers.Manager;
 using MediaBrowser.Providers.Movies;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -212,6 +213,47 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal("nfo overview", item.Overview);
             Assert.Equal("online tagline", item.Tagline);
             Assert.Equal(10, Assert.Single(item.Ratings).Value);
+        }
+
+        [Fact]
+        public async Task RefreshWithProviders_Identified_KeepsWhatStaysInTheNfo()
+        {
+            var item = new Movie
+            {
+                Name = "Wrong",
+                Edition = "Director's Cut",
+                Tags = ["old"],
+                Ratings = [new ItemRating { Source = ItemRating.NfoSource, Value = 9 }]
+            };
+            item.AddCollectionName("Favorites");
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie>
+                {
+                    HasMetadata = true,
+                    Item = new Movie { Name = "Right", Tags = ["new"], CollectionName = "Online" }
+                });
+
+            await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    RemoveOldMetadata = true,
+                    SearchResult = new RemoteSearchResult { Name = "Right" }
+                },
+                [remote.Object]).ConfigureAwait(true);
+
+            Assert.Equal("Right", item.Name);
+            Assert.Equal(["new"], item.Tags);
+            Assert.Equal("Director's Cut", item.Edition);
+            Assert.Equal(["Favorites"], item.CollectionNames);
+            Assert.Equal("Favorites", item.CollectionName);
+            Assert.Equal(9, Assert.Single(item.Ratings).Value);
         }
 
         [Fact]
