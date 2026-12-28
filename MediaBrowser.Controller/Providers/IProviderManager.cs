@@ -200,6 +200,21 @@ namespace MediaBrowser.Controller.Providers
         Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType, IEnumerable<string> savers);
 
         /// <summary>
+        /// Notes the current metadata of items that are about to be edited by a user and already have a metadata file.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <returns>The function that writes what was edited to the files, to call once the items are saved.</returns>
+        Func<Task> PrepareMetadataFileEdit(IEnumerable<BaseItem> items);
+
+        /// <summary>
+        /// Replaces the entries that describe the title in the existing metadata file of an item that was identified.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Gets the metadata options.
         /// </summary>
         /// <param name="item">The item.</param>

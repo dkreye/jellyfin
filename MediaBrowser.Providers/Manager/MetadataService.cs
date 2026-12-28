@@ -13,6 +13,7 @@ using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
+using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
@@ -158,6 +159,8 @@ namespace MediaBrowser.Providers.Manager
                 await SaveItemAsync(metadataResult, ItemUpdateType.MetadataImport, false, cancellationToken).ConfigureAwait(false);
             }
 
+            var isIdentified = false;
+
             // Next run metadata providers
             if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
             {
@@ -187,6 +190,7 @@ namespace MediaBrowser.Providers.Manager
                     var result = await RefreshWithProviders(metadataResult, id, refreshOptions, providers, ImageProvider, hasMetadataSavers, cancellationToken).ConfigureAwait(false);
 
                     updateType |= result.UpdateType;
+                    isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
                     if (result.Failures > 0)
                     {
                         hasRefreshedMetadata = false;
@@ -233,6 +237,11 @@ namespace MediaBrowser.Providers.Manager
             }
 
             updateType = await SaveInternal(item, refreshOptions, updateType, isFirstRefresh, requiresRefresh, refreshStampNeedsSaving, metadataResult, cancellationToken).ConfigureAwait(false);
+
+            if (isIdentified)
+            {
+                await ProviderManager.UpdateIdentifiedMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
+            }
 
             await AfterMetadataRefresh(itemOfType, refreshOptions, cancellationToken).ConfigureAwait(false);
 
@@ -908,6 +917,11 @@ namespace MediaBrowser.Providers.Manager
                         IHasNfoCollections.Leave(itemCollections, localCollections);
                     }
 
+                    if (options.SearchResult is not null)
+                    {
+                        KeepNfoEntries(item, temp.Item);
+                    }
+
                     // Erasing the old values is only safe when a remote provider returned something to
                     // replace them with. If every one of them failed there is no replacement, and wiping the
                     // item would turn a provider being temporarily unreachable into permanent data loss.
@@ -945,6 +959,31 @@ namespace MediaBrowser.Providers.Manager
             }
 
             return refreshResult;
+        }
+
+        /// <summary>
+        /// Keeps the entries of the NFO that stay in it when the item is identified.
+        /// </summary>
+        /// <param name="item">The stored item.</param>
+        /// <param name="target">The data that will replace it.</param>
+        internal static void KeepNfoEntries(BaseItem item, BaseItem target)
+        {
+            target.Ratings = ItemRating.Merge(item.Ratings?.Where(i => i.Source == ItemRating.NfoSource), target.Ratings);
+
+            if (item is IHasEdition { Edition.Length: > 0 } edition && target is IHasEdition targetEdition)
+            {
+                targetEdition.Edition = edition.Edition;
+            }
+
+            if (item is IHasNfoCollections { CollectionNames.Length: > 0 } collections && target is IHasNfoCollections targetCollections)
+            {
+                targetCollections.CollectionNames = collections.CollectionNames;
+                targetCollections.CollectionTmdbIds = collections.CollectionTmdbIds;
+                if (item is Movie movie && target is Movie targetMovie)
+                {
+                    targetMovie.CollectionName = movie.CollectionName;
+                }
+            }
         }
 
         private async Task RunCustomProvider(ICustomMetadataProvider<TItemType> provider, TItemType item, string logName, MetadataRefreshOptions options, RefreshResult refreshResult, CancellationToken cancellationToken)

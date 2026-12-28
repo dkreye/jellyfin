@@ -10,6 +10,7 @@ using System.Net.Mime;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 using AsyncKeyedLock;
 using Jellyfin.Data.Enums;
 using Jellyfin.Data.Events;
@@ -792,6 +793,77 @@ namespace MediaBrowser.Providers.Manager
         /// <inheritdoc/>
         public Task SaveMetadataAsync(BaseItem item, ItemUpdateType updateType, IEnumerable<string> savers)
             => SaveMetadataAsync(item, updateType, _savers.Where(i => savers.Contains(i.Name, StringComparison.OrdinalIgnoreCase)));
+
+        /// <inheritdoc/>
+        public Func<Task> PrepareMetadataFileEdit(IEnumerable<BaseItem> items)
+        {
+            var edits = new List<(Guid ItemId, IMetadataFileUpdater Saver, XElement Content)>();
+            foreach (var item in items)
+            {
+                foreach (var saver in GetMetadataFileUpdaters(item))
+                {
+                    try
+                    {
+                        edits.Add((item.Id, saver, saver.GetContent(item)));
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Error in {Saver}, the metadata file of {Item} will not be updated", saver.Name, item.Path);
+                    }
+                }
+            }
+
+            return async () =>
+            {
+                foreach (var (itemId, saver, content) in edits)
+                {
+                    if (_libraryManager.GetItemById(itemId) is { } item)
+                    {
+                        await UpdateMetadataFileAsync(item, saver, content, CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+            };
+        }
+
+        /// <inheritdoc/>
+        public async Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
+        {
+            foreach (var saver in GetMetadataFileUpdaters(item))
+            {
+                await UpdateMetadataFileAsync(item, saver, null, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private List<IMetadataFileUpdater> GetMetadataFileUpdaters(BaseItem item)
+        {
+            if (!item.IsFileProtocol)
+            {
+                return [];
+            }
+
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            return _savers.OfType<IMetadataFileUpdater>()
+                .Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, false) && i.HasFileToKeep(item))
+                .ToList();
+        }
+
+        private async Task UpdateMetadataFileAsync(BaseItem item, IMetadataFileUpdater saver, XElement? previous, CancellationToken cancellationToken)
+        {
+            var path = saver.GetSavePath(item);
+            try
+            {
+                _libraryMonitor.ReportFileSystemChangeBeginning(path);
+                await saver.UpdateAsync(item, previous, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Error updating the metadata file of {Item}", item.Path);
+            }
+            finally
+            {
+                _libraryMonitor.ReportFileSystemChangeComplete(path, false);
+            }
+        }
 
         /// <summary>
         /// Saves the metadata.
