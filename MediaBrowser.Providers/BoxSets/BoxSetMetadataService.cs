@@ -115,7 +115,7 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
             var (sortTitle, plot) = ReadOwnNfo(ownFolder);
             if (!TagCollection.IsPath(boxSet.Path))
             {
-                sortTitle ??= BoxSetCover.Order(children.Value).Select(i => i.ForcedSortName).FirstOrDefault(i => !string.IsNullOrEmpty(i));
+                sortTitle ??= BoxSetCover.Order(children.Value).FirstOrDefault(i => SortTitle.IsOwn(i, ServerConfigurationManager.Configuration))?.ForcedSortName;
             }
 
             if (!string.Equals(boxSet.DefaultSortName, sortTitle, StringComparison.Ordinal))

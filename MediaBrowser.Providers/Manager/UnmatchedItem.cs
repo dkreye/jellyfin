@@ -51,6 +51,7 @@ internal static partial class UnmatchedItem
         }
 
         item.ProductionYear = year;
+        item.ForcedSortName = null;
         item.OriginalTitle = null;
         item.OriginalLanguage = null;
         item.HomePageUrl = null;

@@ -305,6 +305,7 @@ public class ItemLookupController : BaseJellyfinApiController
         // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.SetProviderIds(searchResult.ProviderIds);
         item.IsUnmatched = false;
+        item.ForcedSortName = null;
         await _providerManager.RefreshFullItem(
             item,
             new MetadataRefreshOptions(new DirectoryService(_fileSystem))

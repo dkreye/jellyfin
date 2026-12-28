@@ -226,6 +226,9 @@ namespace MediaBrowser.XbmcMetadata.Savers
         {
             var path = GetSavePath(item);
 
+            // The item is stored after its files were saved
+            SortTitle.Fill(item, ConfigurationManager.Configuration);
+
             using (var memoryStream = new MemoryStream())
             {
                 Save(item, memoryStream, path);
