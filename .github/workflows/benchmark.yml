@@ -19,4 +19,4 @@ jobs:
           python3 bench/plugin.py http://$(ip):8096 install
           docker restart jf >/dev/null
           python3 bench/plugin.py http://$(ip):8096 pruefen || true
-          docker logs jf 2>&1 | grep -iE "collection |\[ERR\]|Exception" | cut -c1-300 | head -30 | sed 's/^/LOG /'
+          docker logs jf 2>&1 | grep -iE "could not be added|Read-only|Error updating|metadata saver" | cut -c1-300 | head -30 | sed 's/^/LOG /'
