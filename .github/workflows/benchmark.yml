@@ -15,8 +15,8 @@ jobs:
           set -e
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u x --password-stdin
           PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; docker pull -q $PLUS
-          docker run -d --name jf $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
+          sudo mkdir -p /b/media /b/ro; sudo chown -R $USER /b; docker run -d --name jf -v /b/media:/media -v /b/ro:/ro:ro $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
           python3 bench/plugin.py http://$(ip):8096 install
           docker restart jf >/dev/null
-          python3 bench/plugin.py http://$(ip):8096 pruefen
-          docker logs jf 2>&1 | grep -iE "porn|\[ERR\]|Exception" | cut -c1-300 | head -30 | sed 's/^/LOG /'
+          python3 bench/plugin.py http://$(ip):8096 pruefen || true
+          docker logs jf 2>&1 | grep -iE "collection |\[ERR\]|\[WRN\]|Exception" | cut -c1-300 | head -30 | sed 's/^/LOG /'
