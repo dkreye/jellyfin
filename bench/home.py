@@ -38,28 +38,35 @@ def scan():
 
 
 
-import os
-def boxsets(when):
-    print('=====',when)
-    for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet','Fields':'Path,ProviderIds,Overview'})['Items']:
-        im=[(i['ImageType'],os.path.basename(i['Path']),i.get('Size')) for i in req('GET','/Items/%s/Images'%x['Id'])]
-        print('  ',x['Name'],x['Id'][:6],x.get('ProviderIds'),'| Plot',(x.get('Overview') or '')[:60],'|',im)
-def lib(n,ct,path): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':False,'MetadataSavers':[],'AutomaticallyAddToCollection':True}})
-step=sys.argv[3] if len(sys.argv)>3 else ''
+import os,difflib
+M='/b/media/'
+def rd(p): return open(M+p).read()
+def items(t='Movie'): return req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':t,'Fields':'Path'})['Items']
+def find(part,t='Movie'): return [x for x in items(t) if part in x['Path']][0]['Id']
+def info(when,i):
+    d=req('GET','/Items/'+i,{'userId':uid}); im=[(x['ImageType'],os.path.basename(x['Path'])) for x in req('GET','/Items/%s/Images'%i)]
+    print('  ',when,'|',d['Name'],d.get('ProductionYear'),d.get('ProviderIds'),'unmatched',d.get('IsUnmatched'),'| Plot',(d.get('Overview') or '')[:40],'| Genres',d.get('Genres'),'| Tags',(d.get('Tags') or [])[:4],'| Leute',len(d.get('People') or []),'| Edition',d.get('Edition'),'| gesehen',d['UserData']['Played'],d['UserData'].get('Rating'),'|',im)
+def un(i,**q):
+    t=time.time()
+    try: req('POST','/Items/%s/Unmatch'%i,q); print('   Zuordnung aufgehoben in %.1fs'%(time.time()-t))
+    except Exception as e: print('FEHLER',e)
+def ref(i): req('POST','/Items/%s/Refresh'%i,{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'true','ReplaceAllImages':'true'}); time.sleep(12)
+def lib(n,ct,path): req('POST','/Library/VirtualFolders',{'name':n,'collectionType':ct,'refreshLibrary':'false'},{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':path}],'EnableRealtimeMonitor':True,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'AutomaticallyAddToCollection':True}})
+def ls(d): return sorted(os.listdir(M+d))
 if mode=='setup':
-    lib('Filme','movies','/media/Filme')
-    r=req('POST','/Items/RemoteSearch/BoxSet',None,{'SearchInfo':{'Name':'303','MetadataLanguage':'de'}})
-    print('===== Suche nach 303 bei TheMovieDb:',[(x['Name'],x['ProviderIds']) for x in r][:8])
-scan(); time.sleep(20); boxsets(step+' Scan 1')
-if mode!='setup':
-    scan(); time.sleep(15); boxsets(step+' Scan 2')
-    b=[x for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'BoxSet'})['Items'] if x['Name']!='x']
-    if step=='plus':
-        for x in b: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'FullRefresh','ReplaceAllMetadata':'true','ReplaceAllImages':'true'})
-        time.sleep(15); boxsets('Sammlung: alle Metadaten und Bilder ersetzen')
-        for x in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie'})['Items']: req('POST','/Items/%s/Refresh'%x['Id'],{'MetadataRefreshMode':'FullRefresh','ImageRefreshMode':'Default','ReplaceAllMetadata':'false'})
-        time.sleep(15); scan(); time.sleep(15); boxsets('Filme aktualisiert (fehlende Metadaten), dann Scan')
-    if step=='loeschen':
-        for x in b: req('DELETE','/Items/'+x['Id'])
-        time.sleep(3); boxsets('geloescht'); scan(); time.sleep(15); boxsets('Scan danach')
-        print('Filme',[(os.path.basename(m['Path'])) for m in req('GET','/Items',{'userId':uid,'Recursive':'true','IncludeItemTypes':'Movie','Fields':'Path'})['Items']])
+    lib('Filme','movies','/media/Filme'); lib('Serien','tvshows','/media/Serien')
+    scan(); time.sleep(15); print('Sammlung',[(b['Name'],b['Id'][:5]) for b in items('BoxSet')]); info('303 original',items('BoxSet')[0]['Id'])
+else:
+    scan(); time.sleep(8)
+    b=[x['Id'] for x in items('BoxSet') if x['Name']=='303'][0]
+    print('===== Sammlung 303'); info('vorher',b); un(b); info('danach',b); scan(); time.sleep(8); info('nach Scan',b); ref(b); info('alle ersetzen',b)
+    for name,q in (('Matrix (1999)',{}),('Hand (2001)',{}),('Bilder (2003)',{'removeLocalImages':'true'})):
+        d='Filme/'+name; i=find(name); print('=====',name); req('POST','/UserPlayedItems/'+i,{'userId':uid})
+        f=[x for x in ls(d) if x.endswith('.nfo')][0]; old=rd(d+'/'+f); info('vorher',i); print('   ',ls(d)); un(i,**q); info('danach',i); print('   ',ls(d)); new=rd(d+'/'+f)
+        print('    NFO jetzt:'); print('\n'.join('      '+l[:110] for l in new.splitlines()[:40]))
+        ref(i); info('alle ersetzen',i); print('    NFO unveraendert',rd(d+'/'+f)==new)
+    scan(); time.sleep(5); info('Matrix nach Scan',find('Matrix (1999)'))
+    i=find('Matrix (1999)'); r=req('POST','/Items/RemoteSearch/Movie',None,{'ItemId':i,'SearchInfo':{'Name':'Alien','Year':1979}}); req('POST','/Items/RemoteSearch/Apply/'+i,{'replaceAllImages':'true'},r[0]); time.sleep(3); info('wieder identifiziert',i); print('    unmatched in NFO','unmatched' in rd('Filme/Matrix (1999)/'+[x for x in ls('Filme/Matrix (1999)') if x.endswith('.nfo')][0]))
+    print('===== Serie'); s=find('Firefly','Series'); e=items('Episode'); info('vorher',s); [info('Folge',x['Id']) for x in e[:2]]; un(s); info('danach',s); [info('Folge',x['Id']) for x in items('Episode')[:2]]; [info('Staffel',x['Id']) for x in items('Season')]
+    print(rd('Serien/Firefly/tvshow.nfo')[:700]); print(open([os.path.join(p,f) for p,_,fs in os.walk(M+'Serien') for f in fs if 'E01' in f and f.endswith('.nfo')][0]).read()[:600]); ref(s); info('alle ersetzen',s); info('Folge',items('Episode')[0]['Id'])
+    open('/b/ui.json','w').write(json.dumps({'base':base,'id':find('Ui (2005)')}))
