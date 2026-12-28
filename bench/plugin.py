@@ -21,7 +21,7 @@ if sys.argv[2]=='install':
         if isinstance(c('GET','/Startup/User'),dict): break
         time.sleep(3)
     c('POST','/Startup/Configuration',{'UICulture':'de','MetadataCountryCode':'DE','PreferredMetadataLanguage':'de'}); c('GET','/Startup/User'); print('BENUTZER',c('POST','/Startup/User',{'Name':'u','Password':'pw'}),c('POST','/Startup/Complete')); login()
-    print('REPO',c('POST','/Repositories',[{'Name':'Fork','Url':'https://raw.githubusercontent.com/dkreye/Jellyfin.Plugin.ThePornDB/main/manifest.json','Enabled':True}]))
+    print('REPO',c('POST','/Repositories',[{'Name':'Fork','Url':'https://raw.githubusercontent.com/dkreye/Jellyfin.Plugin.ThePornDB/jellyfin-plus/manifest-plus.json','Enabled':True}]))
     print('KATALOG',[(p['name'],p['owner'],[v['version'] for v in p['versions']]) for p in c('GET','/Packages')])
     print('INSTALL',c('POST','/Packages/Installed/ThePornDB?assemblyGuid=fb7580cf576d49918e560b4520c111d3&version=1.6.0.13')); time.sleep(15); show()
 else:
