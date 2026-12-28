@@ -25,9 +25,5 @@ jobs:
           run $PLUS config; sudo python3 bench/home.py http://$IP:8096 weiter
           docker logs jf 2>&1 | grep -E "ERR|WRN" | cut -c1-300 | head -20 || true
           sudo chmod -R a+rwX /b/ui.json /b; mkdir -p /tmp/ui; cd /tmp/ui; npm init -y >/dev/null; npm i playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1; cp $GITHUB_WORKSPACE/bench/ui.js .; node ui.js || true
-          docker logs jf 2>&1 | grep -E "ERR" | tail -5 | cut -c1-300 || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ui
-          path: /b/ui*.png
+          docker logs jf 2>&1 | grep -E -A14 "\[ERR\]" | tail -40 | cut -c1-300 || true
+          for i in 2 3 4 5; do echo "IMG$i $(base64 -w0 /b/ui$i.jpg)"; done
