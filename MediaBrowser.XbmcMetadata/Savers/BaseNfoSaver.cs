@@ -198,16 +198,12 @@ namespace MediaBrowser.XbmcMetadata.Savers
         {
             foreach (var (name, tmdbId) in collections)
             {
-                writer.WriteStartElement("set");
-                if (!string.IsNullOrEmpty(tmdbId))
-                {
-                    writer.WriteAttributeString("tmdbcolid", tmdbId);
-                }
-
-                writer.WriteElementString("name", name);
-                writer.WriteEndElement();
+                GetSet(name, tmdbId).WriteTo(writer);
             }
         }
+
+        private static XElement GetSet(string name, string? tmdbId)
+            => new("set", string.IsNullOrEmpty(tmdbId) ? null : new XAttribute("tmdbcolid", tmdbId), new XElement("name", name));
 
         protected virtual IEnumerable<string> GetTagsUsed(BaseItem item)
         {
@@ -264,6 +260,50 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
             => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), isUnmatched, idKeys), cancellationToken);
+
+        /// <inheritdoc />
+        public async Task<bool> AddCollectionAsync(BaseItem item, string name, CancellationToken cancellationToken)
+        {
+            var online = GetOnlineCollections(item);
+            if (HasFileToKeep(item))
+            {
+                await ChangeFileAsync(
+                    item,
+                    nfo => NfoUpdater.AddSet(nfo, GetRootElementName(item), GetSet(name, null), online.Select(i => GetSet(i.Name, i.TmdbId))),
+                    cancellationToken).ConfigureAwait(false);
+                return false;
+            }
+
+            var collections = (IHasNfoCollections)item;
+            var previousNames = collections.CollectionNames;
+            var previousIds = collections.CollectionTmdbIds;
+            collections.CollectionTmdbIds = previousIds is null ? null : new Dictionary<string, string>(previousIds);
+            foreach (var (collection, tmdbId) in online.Append((name, null)))
+            {
+                IHasNfoCollections.Add(collections, collection, tmdbId);
+            }
+
+            try
+            {
+                await SaveAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                collections.CollectionNames = previousNames;
+                collections.CollectionTmdbIds = previousIds;
+                throw;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Gets the collections an item only has as long as its NFO names none.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>The names of the collections with their TMDb id.</returns>
+        protected virtual IReadOnlyList<(string Name, string? TmdbId)> GetOnlineCollections(BaseItem item)
+            => [];
 
         private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken)
         {

@@ -111,13 +111,13 @@ public class CollectionPostScanTask : ILibraryPostScanTask
                         options.TrySetProviderId(MetadataProvider.Tmdb, source.TmdbId);
                         boxSet = await _collectionManager.CreateCollectionAsync(options).ConfigureAwait(false);
 
-                        await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
+                        await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds, false).ConfigureAwait(false);
                     }
                 }
                 else
                 {
                     await UpdateNameAndTmdbIdAsync(boxSet.Id, collectionName, source, cancellationToken).ConfigureAwait(false);
-                    await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
+                    await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds, false).ConfigureAwait(false);
                 }
 
                 numComplete++;
@@ -210,7 +210,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
                     }
                 }
 
-                await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds).ConfigureAwait(false);
+                await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds, false).ConfigureAwait(false);
             }
             catch (Exception ex)
             {

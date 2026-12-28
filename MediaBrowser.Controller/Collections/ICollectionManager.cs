@@ -39,7 +39,17 @@ namespace MediaBrowser.Controller.Collections
         /// <param name="collectionId">The collection identifier.</param>
         /// <param name="itemIds">The item ids.</param>
         /// <returns><see cref="Task"/> representing the asynchronous operation.</returns>
+        /// <remarks>The collection is also added to the NFO of the items, so that collections of plugins end up there.</remarks>
         Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> itemIds);
+
+        /// <summary>
+        /// Adds to collection.
+        /// </summary>
+        /// <param name="collectionId">The collection identifier.</param>
+        /// <param name="itemIds">The item ids.</param>
+        /// <param name="saveToNfo">Whether to add the collection to the NFO of the items as well.</param>
+        /// <returns><see cref="Task"/> representing the asynchronous operation.</returns>
+        Task AddToCollectionAsync(Guid collectionId, IEnumerable<Guid> itemIds, bool saveToNfo);
 
         /// <summary>
         /// Removes from collection.
