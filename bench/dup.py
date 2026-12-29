@@ -16,12 +16,19 @@ def scan():
     time.sleep(5)
 
 import json
-def v(p): os.makedirs(os.path.dirname('/b/'+p),exist_ok=True); shutil.copy('/b/v.mkv','/b/'+p)
-v('Filme/Zwei (2000)/Zwei (2000) - 1080p.mkv'); v('Filme/Zwei (2000)/Zwei (2000) - 4K.mkv'); v('Filme/Eins (2001)/Eins (2001).mkv')
+import subprocess
+def v(p,z=None):
+    os.makedirs(os.path.dirname('/b/'+p),exist_ok=True)
+    if not z: return shutil.copy('/b/v.mkv','/b/'+p)
+    subprocess.check_call(['docker','exec','jf','/usr/lib/jellyfin-ffmpeg/ffmpeg','-v','error','-y','-f','lavfi','-i',f'testsrc=d=1:s={z}','-c:v','libx264','/m/'+p])
+v('Filme/Zwei (2000)/Zwei (2000) - 1080p.mkv','1920x1080'); v('Filme/Zwei (2000)/Zwei (2000) - 4K.mkv'); v('Filme/Eins (2001)/Eins (2001).mkv')
 v('Filme/Editionen (2002)/Editionen (2002) {edition-Kino}.mkv'); v("Filme/Editionen (2002)/Editionen (2002) {edition-Lang}.mkv")
 v('Serien/Doppelt/Season 01/Doppelt S01E01 - 1080p.mkv'); v('Serien/Doppelt/Season 01/Doppelt S01E01 - 4K.mkv'); v('Serien/Doppelt/Season 01/Doppelt S01E02.mkv'); v('Serien/Einfach/Season 01/Einfach S01E01.mkv')
+for z in ('720x480','720x576','1280x534','1920x800','1920x1070','3840x1600'): v(f'Filme/F{z} (2005)/F{z} (2005).mkv',z)
 for n,ty in (('Filme','movies'),('Serien','tvshows')): print('LIB',c('POST',f'/Library/VirtualFolders?name={n}&collectionType={ty}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+n}],'EnableRealtimeMonitor':False,'TypeOptions':[{'Type':x,'MetadataFetchers':[],'ImageFetchers':[]} for x in ('Movie','Series','Season','Episode')]}}))
 scan()
 for k in ('Movie','Series','Episode'):
     for q in ('','true','false'): print('DUP',k,q or '-',[(x['Name'],x.get('MediaSourceCount',1)) for x in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={k}&Fields=MediaSourceCount&SortBy=SortName'+(f'&hasMultipleVersions={q}' if q else ''))['Items']])
+for k in ('Movie','Series'):
+    for q in ('480','576','720','1080','2160','576,2160'): print('RES',k,q,[x['Name'] for x in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={k}&SortBy=SortName&resolutions={q}')['Items']])
 print('DUP Filme',[x['ItemId'] for x in c('GET','/Library/VirtualFolders') if x['Name']=='Filme'][0]); open('/b/lib','w').write([x['ItemId'] for x in c('GET','/Library/VirtualFolders') if x['Name']=='Filme'][0])
