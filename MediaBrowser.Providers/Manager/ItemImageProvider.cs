@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Controller.Providers;
@@ -187,7 +188,7 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <summary>
-        /// Moves images from the internal metadata folder to the media, if the library saves them there.
+        /// Moves images from the internal metadata folder to the media, or to their output folder, if the library saves them there.
         /// </summary>
         /// <param name="item">The <see cref="BaseItem"/>.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
@@ -218,7 +219,7 @@ namespace MediaBrowser.Providers.Manager
                 images.AddRange(backdrops);
             }
 
-            if (images.Count == 0 || !IsWritable(item.ContainingFolderPath))
+            if (images.Count == 0 || (!IsWritable(item.ContainingFolderPath) && (OutputFolder.GetRoot() is not { } outputFolder || !IsWritable(outputFolder))))
             {
                 return false;
             }
@@ -482,9 +483,9 @@ namespace MediaBrowser.Providers.Manager
                     {
                         // Nothing to do, already gone
                     }
-                    catch (UnauthorizedAccessException ex)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        _logger.LogWarning(ex, "Unable to delete {Image}", image.Path);
+                        _logger.LogWarning("Unable to delete {Image}: {Error}", image.Path, ex.Message);
                     }
                 }
             }

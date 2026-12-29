@@ -25,6 +25,7 @@ using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Lyrics;
 using MediaBrowser.Controller.MediaSegments;
@@ -1043,7 +1044,7 @@ namespace MediaBrowser.Providers.Manager
             // Those of a collection are all in the folder of the server
             var metadataPath = item.GetInternalMetadataPath();
             var images = item.ImageInfos
-                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal))
+                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal) || OutputFolder.Contains(i.Path))
                 .ToList();
             foreach (var path in images.Where(i => i.IsLocalFile).Select(i => i.Path))
             {

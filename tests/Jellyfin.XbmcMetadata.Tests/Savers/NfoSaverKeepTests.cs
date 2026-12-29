@@ -119,7 +119,7 @@ public sealed class NfoSaverKeepTests : IDisposable
         Assert.Empty(movie.CollectionNames);
     }
 
-    private static IMetadataFileUpdater CreateMovieSaver()
+    internal static IMetadataFileUpdater CreateMovieSaver()
     {
         var config = new Mock<IServerConfigurationManager>();
         config.Setup(i => i.GetConfiguration("xbmcmetadata")).Returns(new XbmcMetadataOptions());
