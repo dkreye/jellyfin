@@ -38,8 +38,8 @@ for l,_,_ in L: make(l)
 scan(); out('ohne Token','P0','scan')
 P=[p for p in c('GET','/Plugins') if 'Porn' in p['Name']][0]['Id']; cfg=c('GET',f'/Plugins/{P}/Configuration'); cfg['MetadataAPIToken']='test'; cfg['CollectionAliases']='Wake Up N Play:Woodman\nWoodman.*:Woodman'; print('TOKEN',c('POST',f'/Plugins/{P}/Configuration',cfg))
 make('S0')
-T=['Lubed - 2016-10-20 - {Jada Stevens} - Darsteller Fall','Lubed - 2016-10-20 - {Jada Stevens} - Niemand','Lubed - 2016-10-20 - {Jada Stevens} - Hashfall','Wake Up N Play - 2016-10-20 - {X} - Aliasfall','Zweitstudio - 2016-10-20 - {X} - Zweite Suche','Ohne Datum Genau','Ohne Datum Andere']
-for t in T:
+REG=['Lubed - 2016-10-20 - {Jada Stevens} - Darsteller Fall','Lubed - 2016-10-20 - {Jada Stevens} - Niemand','Lubed - 2016-10-20 - {Jada Stevens} - Hashfall','Wake Up N Play - 2016-10-20 - {X} - Aliasfall','Zweitstudio - 2016-10-20 - {X} - Zweite Suche','Ohne Datum Genau','Ohne Datum Andere']
+for t in REG:
     d='/b/T/'+t; os.makedirs(d); shutil.copy('/b/v.mkv',f'{d}/{t}.mkv'); open(f'{d}/{t}.nfo','w').write('<movie>\n  <title>'+t+'</title>\n</movie>\n')
 os.makedirs('/b/ro/T'); lib('T'); scan(); out('erster Scan','S0','scan')
 for i in sorted(items('T'),key=lambda i:i['Path']): print('REGEL',i['Path'].split('/')[-2],'->',i['Name'],i.get('ProviderIds'))
