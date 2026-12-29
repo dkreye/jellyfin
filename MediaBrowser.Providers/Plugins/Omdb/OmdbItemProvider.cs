@@ -23,6 +23,7 @@ using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Providers;
+using MediaBrowser.Providers.Manager;
 
 namespace MediaBrowser.Providers.Plugins.Omdb
 {
@@ -72,7 +73,7 @@ namespace MediaBrowser.Providers.Plugins.Omdb
             return GetSearchResultsInternal(searchInfo, true, cancellationToken);
         }
 
-        private async Task<IEnumerable<RemoteSearchResult>> GetSearchResultsInternal(ItemLookupInfo searchInfo, bool isSearch, CancellationToken cancellationToken)
+        private async Task<IEnumerable<RemoteSearchResult>> GetSearchResultsInternal(ItemLookupInfo searchInfo, bool isSearch, CancellationToken cancellationToken, string searchName = null)
         {
             var type = searchInfo switch
             {
@@ -104,7 +105,7 @@ namespace MediaBrowser.Providers.Plugins.Omdb
 
             if (string.IsNullOrWhiteSpace(imdbId))
             {
-                var name = searchInfo.Name;
+                var name = searchName ?? searchInfo.Name;
                 var year = searchInfo.Year;
                 if (!string.IsNullOrWhiteSpace(name))
                 {
@@ -240,9 +241,18 @@ namespace MediaBrowser.Providers.Plugins.Omdb
 
         private async Task<string> GetImdbId(ItemLookupInfo info, CancellationToken cancellationToken)
         {
-            var results = await GetSearchResultsInternal(info, false, cancellationToken).ConfigureAwait(false);
-            var first = results.FirstOrDefault();
-            return first?.GetProviderId(MetadataProvider.Imdb);
+            var certainMatch = new CertainMatch(info, _libraryManager);
+            foreach (var name in certainMatch.Names)
+            {
+                var results = await GetSearchResultsInternal(info, false, cancellationToken, name).ConfigureAwait(false);
+                var match = certainMatch.Find(results, i => [i.Name], i => i.ProductionYear);
+                if (match is not null)
+                {
+                    return match.GetProviderId(MetadataProvider.Imdb);
+                }
+            }
+
+            return null;
         }
 
         public Task<HttpResponseMessage> GetImageResponse(string url, CancellationToken cancellationToken)

@@ -48,12 +48,6 @@ public class NfoUpdaterTests
     }
 
     [Theory]
-    [InlineData("<movie><tmdbid>7</tmdbid></movie>\r\n", "<movie><tmdbid>7</tmdbid></movie>\r\n")]
-    [InlineData("<movie>\n  <unmatched>true</unmatched>\n  <tmdbid>7</tmdbid>\n</movie>\n", "<movie>\n  <tmdbid>7</tmdbid>\n</movie>\n")]
-    public void RemoveUnmatchedNote_KeepsTheRest(string nfo, string expected)
-        => Assert.Equal(expected, NfoUpdater.RemoveUnmatchedNote(nfo, "movie"));
-
-    [Theory]
     [InlineData("<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
     [InlineData("<movie>\n  <title>Eigener</title>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>2</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
     [InlineData("<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
@@ -220,7 +214,7 @@ public class NfoUpdaterTests
         Assert.Equal("Kinofassung", Assert.Single(result.Elements("edition")).Value);
         Assert.Equal("9", Assert.Single(result.Elements("userrating")).Value);
         Assert.Equal("bleibt", Assert.Single(result.Elements("eigenes")).Value);
-        Assert.Equal("true", Assert.Single(result.Elements("unmatched")).Value);
+        Assert.Equal("true", Assert.Single(result.Elements("nomatch")).Value);
         Assert.Contains("<!-- meine Sammlungen -->", nfo, StringComparison.Ordinal);
         Assert.DoesNotContain("themoviedb", nfo, StringComparison.Ordinal);
     }
@@ -248,7 +242,7 @@ public class NfoUpdaterTests
     public void Identified_IsNoLongerUnmatched()
         => Assert.Equal(
             "<movie>\n  <title>Neu</title>\n</movie>",
-            NfoUpdater.Update("<movie>\n  <title>Alt</title>\n  <unmatched>true</unmatched>\n</movie>", null, Parse("<title>Neu</title>")));
+            NfoUpdater.Update("<movie>\n  <title>Alt</title>\n  <nomatch>true</nomatch>\n</movie>", null, Parse("<title>Neu</title>")));
 
     [Fact]
     public void SeveralEpisodes_AreRejected()

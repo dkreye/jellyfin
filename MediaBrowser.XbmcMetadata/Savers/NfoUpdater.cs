@@ -42,7 +42,7 @@ internal sealed class NfoUpdater
     [
         "title", "sorttitle", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
         "mpaa", "customrating", "ratings", "rating", "criticrating", "genre", "tag", "studio", "country", "trailer",
-        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "unmatched"
+        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "nomatch"
     ];
 
     /// <summary>
@@ -141,28 +141,11 @@ internal sealed class NfoUpdater
         updater.RemoveMatch(match);
         if (isUnmatched)
         {
-            updater.Replace("unmatched", [new XElement("unmatched", "true")], false);
+            updater.Replace("nomatch", [new XElement("nomatch", "true")], false);
         }
 
         // The parser reads the ids of links after the XML
         return Write(document, xml) + (tail.Contains("://", StringComparison.Ordinal) ? string.Empty : tail);
-    }
-
-    /// <summary>
-    /// Removes the note that no online database has the item.
-    /// </summary>
-    /// <param name="nfo">The content of the NFO.</param>
-    /// <param name="rootName">The name of the root element.</param>
-    /// <returns>The new content.</returns>
-    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string RemoveUnmatchedNote(string nfo, string rootName)
-    {
-        var (xml, tail) = Split(nfo, rootName);
-        var document = Load(xml);
-        var notes = document.Root!.Elements("unmatched").ToList();
-        notes.ForEach(Remove);
-
-        return notes.Count == 0 ? nfo : Write(document, xml) + tail;
     }
 
     /// <summary>

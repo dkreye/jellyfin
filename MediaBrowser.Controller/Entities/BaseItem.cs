@@ -644,6 +644,11 @@ namespace MediaBrowser.Controller.Entities
         public bool IsUnmatched { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the NFO said so when it was read last. Deleting it there frees the item.
+        /// </summary>
+        public bool IsUnmatchedInNfo { get; set; }
+
+        /// <summary>
         /// Gets the "userrating" of the NFO. Null when there is none.
         /// </summary>
         /// <value>The rating, 0-10.</value>
