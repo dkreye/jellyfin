@@ -31,4 +31,5 @@ for k in ('Movie','Series','Episode'):
     for q in ('','true','false'): print('DUP',k,q or '-',[(x['Name'],x.get('MediaSourceCount',1)) for x in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={k}&Fields=MediaSourceCount&SortBy=SortName'+(f'&hasMultipleVersions={q}' if q else ''))['Items']])
 for k in ('Movie','Series'):
     for q in ('480','576','720','1080','2160','576,2160'): print('RES',k,q,[x['Name'] for x in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={k}&SortBy=SortName&resolutions={q}')['Items']])
+for q in ('hasEdition=true','hasEdition=false','editionContains=LANG','editionContains=k'): print('EDI',q,[(x['Name'],x.get('Edition')) for x in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&SortBy=SortName&{q}')['Items']])
 print('DUP Filme',[x['ItemId'] for x in c('GET','/Library/VirtualFolders') if x['Name']=='Filme'][0]); open('/b/lib','w').write([x['ItemId'] for x in c('GET','/Library/VirtualFolders') if x['Name']=='Filme'][0])
