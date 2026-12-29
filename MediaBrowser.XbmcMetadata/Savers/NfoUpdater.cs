@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using MediaBrowser.Controller.Collections;
@@ -12,7 +14,7 @@ namespace MediaBrowser.XbmcMetadata.Savers;
 /// <summary>
 /// Changes single entries of an NFO and leaves the rest as it is, including comments and indentation.
 /// </summary>
-internal sealed class NfoUpdater
+internal sealed partial class NfoUpdater
 {
     /// <summary>
     /// Entries the parser reads into the same field, by the name of the field.
@@ -260,7 +262,7 @@ internal sealed class NfoUpdater
             }
         }
 
-        removed.ForEach(Remove);
+        removed.ForEach(i => Remove(i));
 
         return Write(document, xml) + tail;
     }
@@ -274,10 +276,66 @@ internal sealed class NfoUpdater
     private static IEnumerable<string> GetSetNames(XElement set)
         => (set.HasElements ? set.Elements("name") : [set]).Select(i => i.Value.Trim());
 
+    [GeneratedRegex(@"<\?nfo-source ([0-9]+)\?>")]
+    private static partial Regex SourceRegex();
+
     private static XDocument Load(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        foreach (var (element, text) in document.Root!.Elements().Zip(GetSources(xml)))
+        {
+            element.AddAnnotation(new Source(text, element.ToString(SaveOptions.DisableFormatting)));
+        }
+
+        return document;
+    }
+
+    /// <summary>
+    /// Gets the entries exactly as they are in the file. Written anew they would lose the form of quotes, entities and empty elements.
+    /// </summary>
+    private static List<string> GetSources(string xml)
+    {
+        var lines = new List<int> { 0 };
+        for (var i = 0; i < xml.Length; i++)
+        {
+            if (xml[i] == '\n' || (xml[i] == '\r' && (i + 1 == xml.Length || xml[i + 1] != '\n')))
+            {
+                lines.Add(i + 1);
+            }
+        }
+
+        var sources = new List<string>();
+        var start = -1;
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });
+        while (reader.Read())
+        {
+            var isEnd = reader.NodeType == XmlNodeType.EndElement;
+            if (reader.Depth != (isEnd ? 0 : 1))
+            {
+                continue;
+            }
+
+            // The position is that of the name or text, without what introduces it
+            var info = (IXmlLineInfo)reader;
+            var introduction = reader.NodeType switch
+            {
+                XmlNodeType.Element => 1,
+                XmlNodeType.EndElement or XmlNodeType.ProcessingInstruction => 2,
+                XmlNodeType.Comment => 4,
+                XmlNodeType.CDATA => 9,
+                _ => 0
+            };
+            var position = lines[info.LineNumber - 1] + info.LinePosition - 1 - introduction;
+            if (start != -1)
+            {
+                sources.Add(xml[start..position]);
+            }
+
+            start = reader.NodeType == XmlNodeType.Element ? position : -1;
+        }
+
+        return sources;
     }
 
     private static (string Xml, string Tail) Split(string nfo, string rootName)
@@ -295,6 +353,16 @@ internal sealed class NfoUpdater
 
     private static string Write(XDocument document, string xml)
     {
+        var sources = new List<string>();
+        foreach (var element in document.Root!.Elements().ToList())
+        {
+            if (element.Annotation<Source>() is { } source && string.Equals(source.Content, element.ToString(SaveOptions.DisableFormatting), StringComparison.Ordinal))
+            {
+                element.ReplaceWith(new XProcessingInstruction("nfo-source", sources.Count.ToString(CultureInfo.InvariantCulture)));
+                sources.Add(source.Text);
+            }
+        }
+
         var builder = new StringBuilder();
         var settings = new XmlWriterSettings
         {
@@ -315,7 +383,8 @@ internal sealed class NfoUpdater
         }
 
         var declarationEnd = xml.StartsWith("<?xml", StringComparison.Ordinal) ? xml.IndexOf("?>", StringComparison.Ordinal) : -1;
-        return declarationEnd == -1 ? builder.ToString() : xml[..(declarationEnd + 2)] + builder;
+        var result = SourceRegex().Replace(builder.ToString(), i => sources[int.Parse(i.Groups[1].ValueSpan, CultureInfo.InvariantCulture)]);
+        return declarationEnd == -1 ? result : xml[..(declarationEnd + 2)] + result;
     }
 
     private static string GetIndent(XElement root)
@@ -545,6 +614,13 @@ internal sealed class NfoUpdater
             }
         }
 
+        if (removed.Any(i => i.Nodes().OfType<XCData>().Any()))
+        {
+            elements = elements.Select(i => i.HasElements ? i : new XElement(i.Name, i.Attributes(), new XCData(i.Value))).ToList();
+        }
+
+        // A comment stays with an entry whose value changes
+        var isReplaced = lastKept is null && elements.Count > 0;
         if (lastKept is not null)
         {
             InsertAfter(lastKept, elements);
@@ -562,7 +638,10 @@ internal sealed class NfoUpdater
             Append(elements);
         }
 
-        removed.ForEach(Remove);
+        foreach (var element in removed)
+        {
+            Remove(element, isReplaced && element == removed[0]);
+        }
     }
 
     /// <summary>
@@ -627,10 +706,11 @@ internal sealed class NfoUpdater
 
     private void InsertAfter(XElement position, IEnumerable<XElement> elements)
     {
+        var last = GetComments(position).LastOrDefault() ?? position;
         foreach (var element in elements.Reverse())
         {
-            position.AddAfterSelf(Format(element, _indent));
-            AddIndent(position.AddAfterSelf);
+            last.AddAfterSelf(Format(element, _indent));
+            AddIndent(last.AddAfterSelf);
         }
     }
 
@@ -638,6 +718,18 @@ internal sealed class NfoUpdater
     {
         if (elements.Count == 0)
         {
+            return;
+        }
+
+        // The own rating stays the last entry
+        if (_root.Elements().LastOrDefault() is { } last && string.Equals(last.Name.LocalName, "userrating", StringComparison.Ordinal))
+        {
+            foreach (var element in elements)
+            {
+                last.AddBeforeSelf(Format(element, _indent));
+                AddIndent(last.AddBeforeSelf);
+            }
+
             return;
         }
 
@@ -670,8 +762,28 @@ internal sealed class NfoUpdater
         }
     }
 
-    private static void Remove(XElement element)
+    /// <summary>
+    /// Gets the comments that follow an entry in the same line and therefore belong to it.
+    /// </summary>
+    private static List<XNode> GetComments(XElement element)
     {
+        var comments = new List<XNode>();
+        for (var node = element.NextNode; node is XComment || (node is XText text && string.IsNullOrWhiteSpace(text.Value) && !text.Value.Contains('\n', StringComparison.Ordinal)); node = node.NextNode)
+        {
+            comments.Add(node);
+        }
+
+        // Without the space that follows them
+        return comments.Take(comments.FindLastIndex(i => i is XComment) + 1).ToList();
+    }
+
+    private static void Remove(XElement element, bool keepComments = false)
+    {
+        if (!keepComments)
+        {
+            GetComments(element).ForEach(i => i.Remove());
+        }
+
         if (element.PreviousNode is XText text && string.IsNullOrWhiteSpace(text.Value))
         {
             text.Remove();
@@ -698,4 +810,11 @@ internal sealed class NfoUpdater
         result.Add(new XText(indent));
         return result;
     }
+
+    /// <summary>
+    /// An entry as it is in the file.
+    /// </summary>
+    /// <param name="Text">The text in the file.</param>
+    /// <param name="Content">What it says, to notice changes.</param>
+    private sealed record Source(string Text, string Content);
 }

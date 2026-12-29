@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using MediaBrowser.Controller.Collections;
@@ -76,7 +77,7 @@ public class NfoUpdaterTests
     {
         var result = NfoUpdater.AddSet("<movie><title>Film</title><set/></movie>", "movie", GetSet("Studio"), [GetSet("Online"), GetSet("Studio")]);
 
-        Assert.Equal("<movie><title>Film</title><set /><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
+        Assert.Equal("<movie><title>Film</title><set/><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
     }
 
     [Theory]
@@ -97,6 +98,57 @@ public class NfoUpdaterTests
         var result = NfoUpdater.Update(nfo, Parse("<title>Falsch</title>"), Parse("<title>Richtig</title>"));
 
         Assert.Equal(nfo.Replace("<title>Falsch</title>", "<title>Richtig</title>", StringComparison.Ordinal), result);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Edit_Plot_EverythingElseIsTheSame(string lineBreak)
+    {
+        var nfo = """
+            <?xml version='1.0' encoding="UTF-8"?>
+            <movie>
+              <title >Tom &amp; &quot;Jerry&quot;&#160;> 1</title >
+              <plot><![CDATA[🎬 Director's Cut (1999)
+
+            Er & <sie>.]]></plot><!--added-->
+              <!-- a hoc --><tagline/><set/>
+              <eigenes a='1'  b = "2" />
+            TAB<tag>flag-NoGerman</tag><!--added--><tag><![CDATA[x]]></tag>
+
+              <fileinfo>
+                <streamdetails><video/></streamdetails>
+              </fileinfo>
+              <userrating>8</userrating>
+            </movie>
+
+            """.Replace("TAB", "\t", StringComparison.Ordinal).ReplaceLineEndings(lineBreak);
+        var previous = new XElement("movie", new XElement("plot", "🎬 Director's Cut (1999)\n\nEr & <sie>."));
+        var current = new XElement("movie", new XElement("plot", "🎬 Director's Cut (1999)\n\nEr & <er>."));
+
+        Assert.Equal(nfo.Replace("Er & <sie>.", "Er & <er>.", StringComparison.Ordinal), NfoUpdater.Update(nfo, previous, current));
+        Assert.Equal(
+            nfo.Replace("  <userrating>", "  <tmdbid>5</tmdbid>" + lineBreak + "  <userrating>", StringComparison.Ordinal),
+            NfoUpdater.AddMissingIds(nfo, Parse("<tmdbid>5</tmdbid>")));
+    }
+
+    [Theory]
+    [InlineData("a,b", "a,b,c", "<tag>a</tag><!--1-->\n  <tag>b</tag> <!--2-->\n  <tag>c</tag>\n  ")]
+    [InlineData("a,b", "a", "<tag>a</tag><!--1-->\n  ")]
+    [InlineData("a,b", "b", "<tag>b</tag> <!--2-->\n  ")]
+    [InlineData("a,b", "c", "<tag>c</tag><!--1-->\n  ")]
+    [InlineData("a,b", "", "")]
+    public void Edit_CommentsStayWithTheirEntry(string before, string after, string expected)
+    {
+        const string Tags = "<tag>a</tag><!--1-->\n  <tag>b</tag> <!--2-->\n  ";
+        const string Around = "<movie>\n  <title>Film</title><!--0-->\n  {0}<!-- Sammlungen -->\n  <set>S</set><!--3-->\n  <userrating>8</userrating>\n</movie>\n";
+
+        Assert.Equal(
+            Around.Replace("{0}", expected, StringComparison.Ordinal),
+            NfoUpdater.Update(Around.Replace("{0}", Tags, StringComparison.Ordinal), ParseTags(before), ParseTags(after)));
+
+        static XElement ParseTags(string tags)
+            => new("movie", tags.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(i => new XElement("tag", i)));
     }
 
     [Fact]
