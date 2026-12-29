@@ -46,6 +46,8 @@ public class NextUpService : INextUpService
 
         using var context = _dbProvider.CreateDbContext();
 
+        var hiddenAt = HiddenFromResumeQuery.GetSeriesKeys(context, filter.User.Id);
+
         var query = context.BaseItems
             .AsNoTracking()
             .Where(i => filter.TopParentIds.Contains(i.TopParentId!.Value))
@@ -58,15 +60,20 @@ public class NextUpService : INextUpService
             .GroupBy(g => g.Item.SeriesPresentationUniqueKey)
             .Select(g => new { g.Key, LastPlayedDate = g.Max(u => u.UserData.LastPlayedDate) })
             .Where(g => g.Key != null && g.LastPlayedDate != null && g.LastPlayedDate >= dateCutoff)
-            .OrderByDescending(g => g.LastPlayedDate)
+            .OrderByDescending(g => g.LastPlayedDate);
+
+        // Series the user hid from "Continue Watching" come back once an episode is played.
+        var keys = query
+            .AsEnumerable()
+            .Where(g => !hiddenAt.TryGetValue(g.Key!, out var ticks) || !HiddenFromResumeQuery.IsHidden(g.LastPlayedDate, ticks))
             .Select(g => g.Key!);
 
         if (filter.Limit.HasValue)
         {
-            query = query.Take(filter.Limit.Value);
+            keys = keys.Take(filter.Limit.Value);
         }
 
-        return query.ToArray();
+        return keys.ToArray();
     }
 
     /// <inheritdoc />

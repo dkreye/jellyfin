@@ -661,6 +661,15 @@ public sealed partial class BaseItemRepository
                 baseQuery = baseQuery.Where(folderIsResumableFilter
                     .Or(IsFolderFilter.Not().And(e => inProgressIds.Contains(e.Id))));
 
+                if (filter.ExcludeHiddenFromResume)
+                {
+                    var hiddenIds = HiddenFromResumeQuery.GetItemIds(context, userId);
+                    if (hiddenIds.Length > 0)
+                    {
+                        baseQuery = baseQuery.Where(e => !hiddenIds.Contains(e.Id));
+                    }
+                }
+
                 // When several versions of the same item are in progress, keep only the most recently played one, use id as tiebreaker.
                 // Only in-progress siblings can eliminate a candidate: a version without progress has a NULL max LastPlayedDate,
                 // which is never greater and never ties. Restricting the sibling scan to the in-progress set keeps this bounded by

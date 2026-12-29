@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Jellyfin.Api.Extensions;
@@ -11,6 +12,7 @@ using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Extensions;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
@@ -44,6 +46,7 @@ public class ItemsController : BaseJellyfinApiController
     private readonly ISessionManager _sessionManager;
     private readonly IUserDataManager _userDataRepository;
     private readonly ISearchManager _searchManager;
+    private readonly IDisplayPreferencesManager _displayPreferencesManager;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ItemsController"/> class.
@@ -56,6 +59,7 @@ public class ItemsController : BaseJellyfinApiController
     /// <param name="sessionManager">Instance of the <see cref="ISessionManager"/> interface.</param>
     /// <param name="userDataRepository">Instance of the <see cref="IUserDataManager"/> interface.</param>
     /// <param name="searchManager">Instance of the <see cref="ISearchManager"/> interface.</param>
+    /// <param name="displayPreferencesManager">Instance of the <see cref="IDisplayPreferencesManager"/> interface.</param>
     public ItemsController(
         IUserManager userManager,
         ILibraryManager libraryManager,
@@ -64,7 +68,8 @@ public class ItemsController : BaseJellyfinApiController
         ILogger<ItemsController> logger,
         ISessionManager sessionManager,
         IUserDataManager userDataRepository,
-        ISearchManager searchManager)
+        ISearchManager searchManager,
+        IDisplayPreferencesManager displayPreferencesManager)
     {
         _userManager = userManager;
         _libraryManager = libraryManager;
@@ -74,6 +79,7 @@ public class ItemsController : BaseJellyfinApiController
         _sessionManager = sessionManager;
         _userDataRepository = userDataRepository;
         _searchManager = searchManager;
+        _displayPreferencesManager = displayPreferencesManager;
     }
 
     /// <summary>
@@ -1041,6 +1047,7 @@ public class ItemsController : BaseJellyfinApiController
         {
             OrderBy = [(ItemSortBy.DatePlayed, SortOrder.Descending)],
             IsResumable = true,
+            ExcludeHiddenFromResume = true,
             StartIndex = startIndex,
             Limit = limit,
             ParentId = parentIdGuid,
@@ -1122,6 +1129,54 @@ public class ItemsController : BaseJellyfinApiController
         enableTotalRecordCount,
         enableImages,
         excludeActiveSessions);
+
+    /// <summary>
+    /// Takes an item out of "Continue Watching" and "Next Up" until it is played again. The resume position is kept.
+    /// For an episode this applies to its series.
+    /// </summary>
+    /// <remarks>Same route as in Emby.</remarks>
+    /// <param name="userId">The user id.</param>
+    /// <param name="itemId">The item id.</param>
+    /// <param name="hide">Whether to hide the item or to show it again.</param>
+    /// <response code="204">Item hidden or shown.</response>
+    /// <response code="404">Item is not found.</response>
+    /// <returns>A <see cref="NoContentResult"/>.</returns>
+    [HttpPost("Users/{userId}/Items/{itemId}/HideFromResume")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [Tags("UserData")]
+    public ActionResult HideFromResume(
+        [FromRoute, Required] Guid userId,
+        [FromRoute, Required] Guid itemId,
+        [FromQuery] bool hide = true)
+    {
+        var requestUserId = RequestHelpers.GetUserId(User, userId);
+        var user = _userManager.GetUserById(requestUserId);
+        if (user is null)
+        {
+            return NotFound();
+        }
+
+        var item = _libraryManager.GetItemById<BaseItem>(itemId, user);
+        if (item is null)
+        {
+            return NotFound();
+        }
+
+        var mark = new Dictionary<string, string?>();
+        if (hide)
+        {
+            mark[HiddenFromResume.Key] = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+        }
+
+        _displayPreferencesManager.SetCustomItemDisplayPreferences(
+            requestUserId,
+            HiddenFromResume.GetMarkedId(item),
+            HiddenFromResume.Client,
+            mark);
+
+        return NoContent();
+    }
 
     /// <summary>
     /// Get Item User Data.
