@@ -46,6 +46,19 @@ public class NfoUpdaterTests
         Assert.Equal(expected, NfoUpdater.Update(Nfo, previous, current));
     }
 
+    [Theory]
+    [InlineData("<movie><tmdbid>7</tmdbid></movie>\r\n", "<movie><tmdbid>7</tmdbid></movie>\r\n")]
+    [InlineData("<movie>\n  <unmatched>true</unmatched>\n  <tmdbid>7</tmdbid>\n</movie>\n", "<movie>\n  <tmdbid>7</tmdbid>\n</movie>\n")]
+    public void RemoveUnmatchedNote_KeepsTheRest(string nfo, string expected)
+        => Assert.Equal(expected, NfoUpdater.RemoveUnmatchedNote(nfo, "movie"));
+
+    [Theory]
+    [InlineData("<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
+    [InlineData("<movie>\n  <title>Eigener</title>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>2</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
+    [InlineData("<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
+    public void AddMissingIds_KeepsTheRest(string nfo, string expected)
+        => Assert.Equal(expected, NfoUpdater.AddMissingIds(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
+
     [Fact]
     public void AddSet_FollowsTheOthers()
     {

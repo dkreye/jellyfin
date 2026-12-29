@@ -258,8 +258,36 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => ChangeFileAsync(item, nfo => NfoUpdater.Update(nfo, previous, GetContent(item), idKeys), cancellationToken);
 
         /// <inheritdoc />
+        public Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.AddMissingIds(nfo, GetContent(item)), cancellationToken);
+
+        /// <inheritdoc />
+        public Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveUnmatchedNote(nfo, GetRootElementName(item)), cancellationToken);
+
+        /// <inheritdoc />
         public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
             => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), isUnmatched, idKeys), cancellationToken);
+
+        /// <inheritdoc />
+        public bool HasWritableFile(BaseItem item)
+        {
+            var path = GetReadPaths(item).FirstOrDefault(File.Exists);
+            if (path is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
 
         /// <inheritdoc />
         public async Task<bool> AddCollectionAsync(BaseItem item, string name, CancellationToken cancellationToken)

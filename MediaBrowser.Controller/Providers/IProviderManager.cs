@@ -215,6 +215,29 @@ namespace MediaBrowser.Controller.Providers
         Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Gets a value indicating whether an item has a metadata file that is changed when the item gets identified.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>Whether the library saves metadata and the item has a file that may be written.</returns>
+        bool HasWritableMetadataFile(BaseItem item);
+
+        /// <summary>
+        /// Adds the ids to the metadata file of an item that it does not have yet, if the file may be written.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Removes the note from the metadata file of an item that no online database has it, if the file may be written.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Adds a collection to the metadata files of its items, in libraries that save them.
         /// </summary>
         /// <param name="items">The items.</param>

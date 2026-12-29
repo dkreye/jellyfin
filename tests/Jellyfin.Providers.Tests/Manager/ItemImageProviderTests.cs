@@ -94,6 +94,57 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal(expectedImageCount, item.GetImages(imageType).Count());
         }
 
+        [Theory]
+        [InlineData(true, false, new[] { ImageType.Primary, ImageType.Backdrop, ImageType.Backdrop })]
+        [InlineData(true, true, new[] { ImageType.Primary })]
+        [InlineData(false, false, new ImageType[0])]
+        public async Task MoveImagesToMediaAsync_OnlyInternalOnes(bool isSavingLocally, bool hasBackdropWithMedia, ImageType[] expected)
+        {
+            BaseItem.FileSystem ??= Mock.Of<IFileSystem>();
+            BaseItem.MediaSourceManager ??= Mock.Of<IMediaSourceManager>();
+            var root = Directory.CreateTempSubdirectory("moveimages").FullName;
+            try
+            {
+                var media = Directory.CreateDirectory(Path.Combine(root, "media")).FullName;
+                var metadata = Directory.CreateDirectory(Path.Combine(root, "metadata")).FullName;
+
+                var item = new Mock<Video> { CallBase = true };
+                item.Setup(m => m.IsSaveLocalMetadataEnabled()).Returns(isSavingLocally);
+                item.Setup(m => m.GetInternalMetadataPath()).Returns(metadata);
+                item.SetupGet(m => m.ContainingFolderPath).Returns(media);
+                item.SetupGet(m => m.SupportsLocalMetadata).Returns(true);
+                item.Object.Path = Path.Combine(media, "Film.mkv");
+
+                Add(ImageType.Primary, Path.Combine(metadata, "poster.jpg"));
+                Add(ImageType.Logo, Path.Combine(media, "clearlogo.jpg"));
+                Add(ImageType.Backdrop, Path.Combine(metadata, "backdrop.jpg"));
+                Add(ImageType.Backdrop, Path.Combine(hasBackdropWithMedia ? media : metadata, "backdrop1.jpg"));
+
+                var saved = new List<ImageType>();
+                var providerManager = new Mock<IProviderManager>(MockBehavior.Strict);
+                providerManager.Setup(pm => pm.SaveImage(item.Object, It.IsAny<Stream>(), "image/jpeg", It.IsAny<ImageType>(), null, It.IsAny<CancellationToken>()))
+                    .Callback<BaseItem, Stream, string, ImageType, int?, CancellationToken>((_, _, _, type, _, _) => saved.Add(type))
+                    .Returns(Task.CompletedTask);
+
+                var changed = await GetItemImageProvider(providerManager.Object, new Mock<IFileSystem>())
+                    .MoveImagesToMediaAsync(item.Object, TestContext.Current.CancellationToken);
+
+                Assert.Equal(expected, saved);
+                Assert.Equal(expected.Length > 0, changed);
+                Assert.True(item.Object.HasImage(ImageType.Logo));
+
+                void Add(ImageType type, string path)
+                {
+                    File.WriteAllText(path, "image");
+                    item.Object.AddImage(new ItemImageInfo { Path = path, Type = type });
+                }
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
         [Fact]
         public void MergeImages_EmptyItemNewImagesEmpty_NoChange()
         {
