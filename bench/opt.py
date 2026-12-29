@@ -1,4 +1,4 @@
-exec(open('bench/tpdb.py').read().split("L=[(f'{k}{n}'")[0].replace("version=1.6.0.17","version=1.6.0.19"))
+exec(open('bench/tpdb.py').read().split("L=[(f'{k}{n}'")[0].replace("version=1.6.0.17","version=1.6.0.18"))
 P=[p for p in c('GET','/Plugins') if 'Porn' in p['Name']][0]['Id']
 def cfg(**k):
     x=c('GET',f'/Plugins/{P}/Configuration'); print('OPT Vorgabe' if not k.get('w') else 'OPT vorher',repr(x['OfficialRating']),repr(x['Genre']),x['TagStyle']); k.pop('w',0); x.update(MetadataAPIToken='test',**k); print('OPT gespeichert',c('POST',f'/Plugins/{P}/Configuration',x))
