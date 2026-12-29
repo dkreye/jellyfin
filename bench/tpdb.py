@@ -9,7 +9,7 @@ if M=='install':
     c('POST','/Repositories',[{'Name':'R','Url':'https://raw.githubusercontent.com/dkreye/Jellyfin.Plugin.ThePornDB/jellyfin-plus/manifest-plus.json','Enabled':True}]); print('INSTALL',c('POST','/Packages/Installed/ThePornDB?assemblyGuid=fb7580cf576d49918e560b4520c111d3&version=1.6.0.15')); time.sleep(15); show(); sys.exit()
 login(); show(); U=c('GET','/Users')[0]['Id']
 V=[('fehlende ohne Bilder',False,False),('fehlende +Bilder',False,True),('alle ohne Bilder',True,False),('alle +Bilder',True,True)]
-T=['ThePornDB Scenes','ThePornDB Movies','ThePornDB JAV']
+TF=['ThePornDB Scenes','ThePornDB Movies','ThePornDB JAV']
 def scan():
     t=[t for t in c('GET','/ScheduledTasks') if t['Key']=='RefreshLibrary'][0]['Id']; c('POST','/ScheduledTasks/Running/'+t); time.sleep(3)
     while c('GET','/ScheduledTasks/'+t)['State']!='Idle': time.sleep(2)
@@ -21,7 +21,7 @@ for k,art in (('P','Bibliothek'),('Q','einzeln')):
         for f in ('eins','zwei','nfo'):
             d=f'/b/{l}/{l}-{f}'; os.makedirs(d); shutil.copy('/b/v.mkv',f'{d}/{l}-{f}.mkv')
             if f=='nfo': open(f'{d}/{l}-{f}.nfo','w').write(f'<movie>\n  <title>Hand {l}</title>\n</movie>\n')
-        r=c('POST',f'/Library/VirtualFolders?name={l}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+l}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':[{'Type':'Movie','MetadataFetchers':T,'MetadataFetcherOrder':T,'ImageFetchers':['ThePornDB'],'ImageFetcherOrder':['ThePornDB']}]}})
+        r=c('POST',f'/Library/VirtualFolders?name={l}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+l}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':['ThePornDB'],'ImageFetcherOrder':['ThePornDB']}]}})
         if r!=204: print('LIB',r)
 def lid(l): return [x['ItemId'] for x in c('GET','/Library/VirtualFolders') if x['Name']==l][0]
 def out(w):
