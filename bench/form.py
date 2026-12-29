@@ -11,8 +11,9 @@ Ein Mann & seine <Uhr>.
 
 📌\u00a0Remake von X.]]></plot><!--added-->
   <set><name>Reihe</name></set><tagline/>
-  <tag>flag-NoGerman</tag>
-  <tag>topic-Schach</tag>
+  <tag>flag-NoGerman</tag><!--added-->
+  <!-- Themen -->
+  <tag>topic-Schach</tag><!--added-->
   <genre>Drama</genre>
   <eigenes a='1'/>
   <edition>Director's Cut</edition>
@@ -25,4 +26,5 @@ def diff(w):
     print('ST DIFF',w,'| Original gleich',open(p).read()==N)
     for z in difflib.unified_diff(N.splitlines(),open(q).read().splitlines(),lineterm='',n=0): print('ST   ',z)
 o=c('GET',f'/Users/{U}/Items/{i}')['Overview']; edit(i,Overview=o.replace('Ein Mann','Eine Frau')); diff('Plot')
-edit(i,Genres=['Drama','Krimi']); diff('dazu Genre'); edit(i,Tags=['topic-Schach']); diff('dazu Tag weg')
+edit(i,Genres=['Drama','Krimi']); diff('dazu Genre'); edit(i,Tags=['topic-Schach']); diff('dazu Tag weg'); edit(i,Tags=['topic-Schach','fav-Ulli'],ProductionYear=2001); diff('dazu Tag und Jahr neu')
+print('ST DATEI'); [print('ST   ',z) for z in open(q).read().splitlines()]
