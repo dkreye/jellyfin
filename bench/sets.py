@@ -39,3 +39,6 @@ print('FIX',c('POST',f"/Items/RemoteSearch/Apply/{I[N('c2')]}?replaceAllImages=f
 print('AUF',c('POST',f"/Items/{I[N('c2')]}/Unmatch")); time.sleep(3); show2('4 aufgehoben'); scan(); cols('4 danach')
 print('REF',ref(lid,'true')); time.sleep(20); show2('5 Bibliothek alle ersetzen'); cols('5 danach')
 a={k:open(nfo(k)).read() for k in F}; scan(); print('STABIL',all(open(nfo(k)).read()==v for k,v in a.items()))
+
+def size(n): L=[x for x in c('GET','/Library/VirtualFolders') if x['Name']=='C'][0]; o=L['LibraryOptions']; o['MinCollectionSize']=n; print('SIZE',n,c('POST','/Library/VirtualFolders/LibraryOptions',{'Id':lid,'LibraryOptions':o})); scan(); cols(f'Mindestgroesse {n}')
+print('HAND',c('POST',f"/Collections?name=Handgemacht&ids={I[N('c1')]}")); size(1); size(2); size(50); size(2)
