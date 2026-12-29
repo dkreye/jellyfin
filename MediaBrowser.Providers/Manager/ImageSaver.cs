@@ -25,6 +25,7 @@ using Episode = MediaBrowser.Controller.Entities.TV.Episode;
 using MusicAlbum = MediaBrowser.Controller.Entities.Audio.MusicAlbum;
 using Person = MediaBrowser.Controller.Entities.Person;
 using Season = MediaBrowser.Controller.Entities.TV.Season;
+using Series = MediaBrowser.Controller.Entities.TV.Series;
 
 namespace MediaBrowser.Providers.Manager
 {
@@ -130,7 +131,11 @@ namespace MediaBrowser.Providers.Manager
             string[] retryPaths = [];
             if (saveLocally)
             {
-                retryPaths = GetSavePaths(item, type, imageIndex, mimeType, false);
+                // Media that can only be read have a folder of their own for that
+                string[] outputPaths = item is Video or Series or Season ? Array.ConvertAll(paths, OutputFolder.GetPath) : [];
+                retryPaths = outputPaths.Length > 0 && outputPaths.All(i => i is not null)
+                    ? outputPaths
+                    : GetSavePaths(item, type, imageIndex, mimeType, false);
             }
 
             // If there are more than one output paths, the stream will need to be seekable
@@ -215,6 +220,10 @@ namespace MediaBrowser.Providers.Manager
                 catch (FileNotFoundException)
                 {
                 }
+                catch (Exception ex) when (OutputFolder.Contains(savedPaths[0]) && ex is IOException or UnauthorizedAccessException)
+                {
+                    _logger.LogInformation("{Path} cannot be deleted, so just {Output} counts", currentPath, savedPaths[0]);
+                }
                 finally
                 {
                     _libraryMonitor.ReportFileSystemChangeComplete(currentPath, false);
@@ -239,7 +248,11 @@ namespace MediaBrowser.Providers.Manager
                 var retry = !string.IsNullOrWhiteSpace(retryPath) &&
                     !string.Equals(path, retryPath, StringComparison.OrdinalIgnoreCase);
 
-                if (retry)
+                if (retry && OutputFolder.Contains(retryPath))
+                {
+                    _logger.LogInformation("{Path} cannot be written, so the image is {Output}", path, retryPath);
+                }
+                else if (retry)
                 {
                     _logger.LogError("UnauthorizedAccessException - Access to path {0} is denied. Will retry saving to {1}", path, retryPath);
                 }
@@ -253,7 +266,11 @@ namespace MediaBrowser.Providers.Manager
                 var retry = !string.IsNullOrWhiteSpace(retryPath) &&
                     !string.Equals(path, retryPath, StringComparison.OrdinalIgnoreCase);
 
-                if (retry)
+                if (retry && OutputFolder.Contains(retryPath))
+                {
+                    _logger.LogInformation("{Path} cannot be written, so the image is {Output}", path, retryPath);
+                }
+                else if (retry)
                 {
                     _logger.LogError(ex, "IOException saving to {0}. Will retry saving to {1}", path, retryPath);
                 }
@@ -596,8 +613,8 @@ namespace MediaBrowser.Providers.Manager
                 // The first name is used unless another image has it, whatever the number of images: when images are
                 // replaced, the old ones are only removed after the new ones were saved.
                 var firstPath = GetFirstBackdropPath(item, extension);
-                var firstName = Path.ChangeExtension(firstPath, null);
-                if (!images.Where((_, i) => i != imageIndex.Value).Any(i => string.Equals(Path.ChangeExtension(i.Path, null), firstName, StringComparison.OrdinalIgnoreCase)))
+                string[] firstNames = [Path.ChangeExtension(firstPath, null), Path.ChangeExtension(OutputFolder.GetPath(firstPath), null)];
+                if (!images.Where((_, i) => i != imageIndex.Value).Any(i => firstNames.Contains(Path.ChangeExtension(i.Path, null), StringComparison.OrdinalIgnoreCase)))
                 {
                     return new[] { firstPath };
                 }

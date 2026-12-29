@@ -2,6 +2,7 @@ using System.IO;
 using System.Threading;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
@@ -69,7 +70,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
                 var path = Path.Combine(seasonPath, "tvshow.nfo");
                 if (Path.Exists(path))
                 {
-                    return directoryService.GetFile(path);
+                    return directoryService.GetNfo(path);
                 }
             }
 
@@ -79,7 +80,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
                 var path = Path.Combine(seriesPath, "tvshow.nfo");
                 if (Path.Exists(path))
                 {
-                    return directoryService.GetFile(path);
+                    return directoryService.GetNfo(path);
                 }
             }
 

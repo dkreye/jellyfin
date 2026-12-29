@@ -5,6 +5,7 @@ using System.Linq;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
@@ -37,8 +38,14 @@ namespace MediaBrowser.LocalMetadata.Images
                 return Enumerable.Empty<LocalImageInfo>();
             }
 
-            var parentPathFiles = directoryService.GetFiles(parentPath);
             var nameWithoutExtension = Path.GetFileNameWithoutExtension(item.Path.AsSpan()).ToString();
+            if (OutputFolder.GetFolder(parentPath) is { } outputFolder
+                && GetImageFilesFromFolder(nameWithoutExtension, directoryService.GetFiles(outputFolder)) is { Count: > 0 } outputImages)
+            {
+                return outputImages;
+            }
+
+            var parentPathFiles = directoryService.GetFiles(parentPath);
 
             var images = GetImageFilesFromFolder(nameWithoutExtension, parentPathFiles);
 

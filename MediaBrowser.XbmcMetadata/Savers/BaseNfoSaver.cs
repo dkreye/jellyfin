@@ -20,6 +20,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Dto;
@@ -163,7 +164,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         /// <remarks>Unlike upstream an existing NFO is never written anew, it may be maintained by hand. See <see cref="UpdateAsync"/>.</remarks>
         public bool HasFileToKeep(BaseItem item)
-            => GetReadPaths(item).Any(File.Exists);
+            => GetExistingPath(item) is not null;
 
         /// <summary>
         /// Gets all paths the NFO of an item is read from.
@@ -269,21 +270,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public bool HasWritableFile(BaseItem item)
         {
-            var path = GetReadPaths(item).FirstOrDefault(File.Exists);
-            if (path is null)
-            {
-                return false;
-            }
-
-            try
-            {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
+            var path = GetExistingPath(item);
+            return path is not null && (IsWritable(path) || OutputFolder.GetPath(path) is not null);
         }
 
         /// <inheritdoc />
@@ -337,15 +325,32 @@ namespace MediaBrowser.XbmcMetadata.Savers
         protected virtual IReadOnlyList<(string Name, string? TmdbId)> GetOnlineCollections(BaseItem item)
             => [];
 
+        private static bool IsWritable(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        // The first file is the one that is read. There may be a changed version of it.
+        private string? GetExistingPath(BaseItem item)
+            => GetReadPaths(item).FirstOrDefault(i => File.Exists(OutputFolder.GetReadPath(i)));
+
         private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken)
         {
-            // The first file is the one that is read
-            var path = GetReadPaths(item).FirstOrDefault(File.Exists);
-            if (path is null)
+            var originalPath = GetExistingPath(item);
+            if (originalPath is null)
             {
                 return;
             }
 
+            var path = OutputFolder.GetReadPath(originalPath);
             var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             var preamble = Encoding.UTF8.GetPreamble();
             var hasPreamble = bytes.AsSpan().StartsWith(preamble);
@@ -376,6 +381,12 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             stream.Write(Encoding.UTF8.GetBytes(newContent));
             stream.Position = 0;
+            if (!IsWritable(path) && OutputFolder.GetPath(originalPath) is { } output)
+            {
+                Logger.LogInformation("{Path} cannot be changed, so the new version is {Output}", path, output);
+                path = output;
+            }
+
             await SaveToFileAsync(stream, path, cancellationToken).ConfigureAwait(false);
         }
 

@@ -2,6 +2,7 @@ using System.IO;
 using System.Threading;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
@@ -58,6 +59,6 @@ namespace MediaBrowser.XbmcMetadata.Providers
 
         /// <inheritdoc />
         protected override FileSystemMetadata? GetXmlFile(ItemInfo info, IDirectoryService directoryService)
-            => directoryService.GetFile(Path.Combine(info.Path, "season.nfo"));
+            => directoryService.GetNfo(Path.Combine(info.Path, "season.nfo"));
     }
 }

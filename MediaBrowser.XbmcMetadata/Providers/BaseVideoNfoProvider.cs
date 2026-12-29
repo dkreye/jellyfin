@@ -5,6 +5,7 @@ using System.Threading;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
 using MediaBrowser.XbmcMetadata.Parsers;
@@ -60,7 +61,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
         protected override FileSystemMetadata? GetXmlFile(ItemInfo info, IDirectoryService directoryService)
         {
             return MovieNfoSaver.GetMovieSavePaths(info)
-                .Select(directoryService.GetFile)
+                .Select(directoryService.GetNfo)
                 .FirstOrDefault(i => i is not null);
         }
     }

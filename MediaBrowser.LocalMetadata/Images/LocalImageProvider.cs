@@ -8,6 +8,7 @@ using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
+using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
@@ -105,14 +106,14 @@ namespace MediaBrowser.LocalMetadata.Images
             return false;
         }
 
-        private static IEnumerable<FileSystemMetadata> GetFiles(BaseItem item, bool includeDirectories, IDirectoryService directoryService)
+        private static IEnumerable<FileSystemMetadata> GetFiles(BaseItem item, bool includeDirectories, IDirectoryService directoryService, bool fromOutput)
         {
             if (!item.IsFileProtocol)
             {
                 return Enumerable.Empty<FileSystemMetadata>();
             }
 
-            var path = item.ContainingFolderPath;
+            var path = fromOutput ? OutputFolder.GetFolder(item.ContainingFolderPath) : item.ContainingFolderPath;
 
             // Exit if the cache dir does not exist, alternative solution is to create it, but that's a lot of empty dirs...
             if (!Directory.Exists(path))
@@ -130,11 +131,34 @@ namespace MediaBrowser.LocalMetadata.Images
         /// <inheritdoc />
         public IEnumerable<LocalImageInfo> GetImages(BaseItem item, IDirectoryService directoryService)
         {
-            var files = GetFiles(item, true, directoryService).ToList();
+            var images = GetImages(item, directoryService, false);
+            if (item is not (Video or Series or Season) || OutputFolder.GetRoot() is null)
+            {
+                return images;
+            }
+
+            // Those of the output folder count more, for backdrops only those with the same name
+            var outputImages = GetImages(item, directoryService, true);
+            if (outputImages.Count == 0)
+            {
+                return images;
+            }
+
+            var merged = outputImages.Concat(images.Where(i => !outputImages.Any(j => j.Type == i.Type
+                && (i.Type != ImageType.Backdrop || string.Equals(GetName(i), GetName(j), StringComparison.OrdinalIgnoreCase))))).ToList();
+            return merged.Where(i => i.Type != ImageType.Backdrop)
+                .Concat(merged.Where(i => i.Type == ImageType.Backdrop).OrderBy(GetName, StringComparer.OrdinalIgnoreCase));
+
+            static string? GetName(LocalImageInfo image) => Path.GetFileNameWithoutExtension(image.FileInfo.FullName);
+        }
+
+        private List<LocalImageInfo> GetImages(BaseItem item, IDirectoryService directoryService, bool fromOutput)
+        {
+            var files = GetFiles(item, true, directoryService, fromOutput).ToList();
 
             var list = new List<LocalImageInfo>();
 
-            PopulateImages(item, list, files, true, directoryService);
+            PopulateImages(item, list, files, true, directoryService, fromOutput);
 
             return list;
         }
@@ -172,13 +196,13 @@ namespace MediaBrowser.LocalMetadata.Images
             return list;
         }
 
-        private void PopulateImages(BaseItem item, List<LocalImageInfo> images, List<FileSystemMetadata> files, bool supportParentSeriesFiles, IDirectoryService directoryService)
+        private void PopulateImages(BaseItem item, List<LocalImageInfo> images, List<FileSystemMetadata> files, bool supportParentSeriesFiles, IDirectoryService directoryService, bool fromOutput = false)
         {
             if (supportParentSeriesFiles)
             {
                 if (item is Season season)
                 {
-                    PopulateSeasonImagesFromSeriesFolder(season, images, directoryService);
+                    PopulateSeasonImagesFromSeriesFolder(season, images, directoryService, fromOutput);
                 }
             }
 
@@ -400,7 +424,7 @@ namespace MediaBrowser.LocalMetadata.Images
             }
         }
 
-        private void PopulateSeasonImagesFromSeriesFolder(Season season, List<LocalImageInfo> images, IDirectoryService directoryService)
+        private void PopulateSeasonImagesFromSeriesFolder(Season season, List<LocalImageInfo> images, IDirectoryService directoryService, bool fromOutput)
         {
             var seasonNumber = season.IndexNumber;
 
@@ -410,7 +434,7 @@ namespace MediaBrowser.LocalMetadata.Images
                 return;
             }
 
-            var seriesFiles = GetFiles(series, false, directoryService).ToList();
+            var seriesFiles = GetFiles(series, false, directoryService, fromOutput).ToList();
 
             // Try using the season name
             var prefix = season.Name.Replace(" ", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
