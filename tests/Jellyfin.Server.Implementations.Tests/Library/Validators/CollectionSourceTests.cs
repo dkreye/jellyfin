@@ -63,11 +63,23 @@ public class CollectionSourceTests
     [Fact]
     public void Add_WithoutOnlineCollections_KeepsThoseOfTheNfo()
     {
-        CollectionSource.Add(_sources, new Movie { Id = Guid.NewGuid(), CollectionName = "Alien Filmreihe" }, false);
+        var movie = new Movie { Id = Guid.NewGuid(), CollectionName = "Alien Filmreihe" };
+        movie.SetProviderId(MetadataProvider.TmdbCollection, "8091");
+        CollectionSource.Add(_sources, movie, false);
         CollectionSource.Add(_sources, Nfo(("Alien", null)), false);
+        CollectionSource.Add(_sources, new Movie { Id = Guid.NewGuid(), CollectionName = "Studio" }, false);
 
-        Assert.Equal(["Alien"], _sources.Keys);
+        Assert.Equal(["Alien", "Studio"], _sources.Keys);
         Assert.True(_sources["Alien"].IsNamedByNfo);
+    }
+
+    [Fact]
+    public void Add_SeveralLibraries_SmallestSizeCounts()
+    {
+        CollectionSource.Add(_sources, Nfo(("Alien", null)), false, 3);
+        CollectionSource.Add(_sources, Nfo(("Alien", null)), false, 2);
+
+        Assert.Equal(2, _sources["Alien"].MinSize);
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Entities;
@@ -83,6 +84,30 @@ public class MovieTests
 
         movie.AddCollectionName("Ridley Scott");
         Assert.Equal([("Ridley Scott", null)], movie.GetCollectionsForNfo(false));
+    }
+
+    [Fact]
+    public void GetCollectionsForNfo_AlwaysWritesThatOfAPlugin()
+        => Assert.Equal([("Studio", null)], new Movie { CollectionName = "Studio" }.GetCollectionsForNfo(false));
+
+    [Fact]
+    public void AddCollectionName_SameNameTwice_KeepsTheId()
+    {
+        var movie = Named("Lubed");
+        movie.AddCollectionName("LUBED", "1110272");
+
+        Assert.Equal([("Lubed", "1110272")], movie.GetCollectionsForNfo(false));
+    }
+
+    [Fact]
+    public void ReplaceOnlineCollection_KeepsOwnOnes()
+    {
+        var movie = Named("Falsch", "Favoriten");
+        OnlineCollection.Replace(movie, new OnlineCollection("falsch", null), new OnlineCollection("Richtig", null));
+
+        Assert.Equal(["Favoriten", "Richtig"], movie.CollectionNames);
+        Assert.Equal("Favoriten", movie.CollectionName);
+        Assert.Equal(["Falsch"], movie.FormerCollectionNames);
     }
 
     private static Movie Named(params string[] names)

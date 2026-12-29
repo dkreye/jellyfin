@@ -14,6 +14,7 @@ using System.Xml.Linq;
 using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Extensions;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
@@ -288,6 +289,13 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 return false;
             }
         }
+
+        /// <inheritdoc />
+        public Task ReplaceCollectionAsync(BaseItem item, OnlineCollection? former, OnlineCollection? current, CancellationToken cancellationToken)
+            => ChangeFileAsync(
+                item,
+                nfo => NfoUpdater.ReplaceSet(nfo, GetRootElementName(item), former, current is null ? null : GetSet(current.Name, current.TmdbId)),
+                cancellationToken);
 
         /// <inheritdoc />
         public async Task<bool> AddCollectionAsync(BaseItem item, string name, CancellationToken cancellationToken)

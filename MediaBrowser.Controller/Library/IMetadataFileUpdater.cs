@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 
 namespace MediaBrowser.Controller.Library;
@@ -62,6 +63,16 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Replaces the collection of a former match in the existing file of an item. Those with the same name are made one.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="former">The collection to remove, or null.</param>
+    /// <param name="current">The collection to add, or null.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task ReplaceCollectionAsync(BaseItem item, OnlineCollection? former, OnlineCollection? current, CancellationToken cancellationToken);
 
     /// <summary>
     /// Adds a collection to the file of an item, which is written if there is none yet.

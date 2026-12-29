@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Movies;
-using MediaBrowser.Model.Entities;
 
 namespace Emby.Server.Implementations.Library.Validators;
 
@@ -33,6 +31,11 @@ public class CollectionSource
     public bool IsNamedByNfo { get; private set; }
 
     /// <summary>
+    /// Gets how many items the collection needs. Of several libraries the one with the smallest number decides.
+    /// </summary>
+    public int MinSize { get; private set; } = int.MaxValue;
+
+    /// <summary>
     /// Gets a value indicating whether <see cref="TmdbId"/> overrules the id the collection has, also if it is null.
     /// </summary>
     public bool IsAuthoritative => IsNamedByNfo && !_hasUnreadNfo;
@@ -42,25 +45,26 @@ public class CollectionSource
     /// </summary>
     /// <param name="sources">The collections by name.</param>
     /// <param name="item">The movie or series.</param>
-    /// <param name="includeOnline">Whether to add a movie to the collection of TMDb if its NFO names none.</param>
-    public static void Add(IDictionary<string, CollectionSource> sources, BaseItem item, bool includeOnline)
+    /// <param name="includeOnline">Whether to add a movie to the collection of TMDb if its NFO names none. To that of a plugin it always is.</param>
+    /// <param name="minSize">How many items the library of the item wants a collection to have.</param>
+    public static void Add(IDictionary<string, CollectionSource> sources, BaseItem item, bool includeOnline, int minSize = 1)
     {
         if (item is IHasNfoCollections { CollectionNames.Length: > 0 } nfo)
         {
             foreach (var (name, tmdbId) in IHasNfoCollections.Get(nfo))
             {
-                var source = GetOrAdd(sources, name);
+                var source = GetOrAdd(sources, name, minSize);
                 source.ItemIds.Add(item.Id);
                 source.IsNamedByNfo = true;
                 source._hasUnreadNfo |= nfo.CollectionTmdbIds is null;
                 Count(source._nfoTmdbIds, tmdbId);
             }
         }
-        else if (includeOnline && item is Movie movie && !string.IsNullOrEmpty(movie.CollectionName))
+        else if (OnlineCollection.Get(item) is { } collection && (includeOnline || collection.IsFromPlugin))
         {
-            var source = GetOrAdd(sources, movie.CollectionName);
+            var source = GetOrAdd(sources, collection.Name, minSize);
             source.ItemIds.Add(item.Id);
-            Count(source._onlineTmdbIds, movie.GetProviderId(MetadataProvider.TmdbCollection));
+            Count(source._onlineTmdbIds, collection.TmdbId);
         }
     }
 
@@ -115,7 +119,7 @@ public class CollectionSource
         return former;
     }
 
-    private static CollectionSource GetOrAdd(IDictionary<string, CollectionSource> sources, string name)
+    private static CollectionSource GetOrAdd(IDictionary<string, CollectionSource> sources, string name, int minSize)
     {
         if (!sources.TryGetValue(name, out var source))
         {
@@ -123,6 +127,7 @@ public class CollectionSource
             sources[name] = source;
         }
 
+        source.MinSize = Math.Min(source.MinSize, minSize);
         return source;
     }
 

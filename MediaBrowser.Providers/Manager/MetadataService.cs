@@ -174,6 +174,8 @@ namespace MediaBrowser.Providers.Manager
             var isIdentified = false;
             var hasOutdatedNote = false;
             var hasMissingIds = false;
+            OnlineCollection formerCollection = null;
+            OnlineCollection currentCollection = null;
 
             // Next run metadata providers
             if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
@@ -238,6 +240,27 @@ namespace MediaBrowser.Providers.Manager
                     hasMissingIds = result.HasMissingIds && hasMetadataSavers;
                     updateType |= result.UpdateType;
                     isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
+                    if (isIdentified || result.OnlineCollection?.IsFromPlugin == true)
+                    {
+                        var online = result.OnlineCollection;
+                        var former = isIdentified && refreshOptions.FormerCollection is { } oldMatch && online?.IsSame(oldMatch.Name, oldMatch.TmdbId) != true ? oldMatch : null;
+                        if (hasMetadataSavers && ProviderManager.HasWritableMetadataFile(item))
+                        {
+                            formerCollection = former;
+                            currentCollection = online is not null && (online.IsFromPlugin || libraryOptions.AutomaticallyAddToCollection) ? online : null;
+                        }
+
+                        // Without an NFO, or with one that names no collections, the item is in that of the new match
+                        if (item is IHasNfoCollections collections && (formerCollection is not null || currentCollection is not null || collections.CollectionNames is not { Length: > 0 }))
+                        {
+                            OnlineCollection.Replace(collections, former, currentCollection);
+                            if (item is Movie { CollectionNames.Length: 0 } movie)
+                            {
+                                movie.CollectionName = online?.Name;
+                            }
+                        }
+                    }
+
                     if (isIdentified && hasMetadataSavers)
                     {
                         SortTitle.Fill(item, ServerConfigurationManager.Configuration);
@@ -312,6 +335,11 @@ namespace MediaBrowser.Providers.Manager
                 {
                     await ProviderManager.AddMissingIdsToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
                 }
+            }
+
+            if (formerCollection is not null || currentCollection is not null)
+            {
+                await ProviderManager.ReplaceCollectionInMetadataFileAsync(item, formerCollection, currentCollection, cancellationToken).ConfigureAwait(false);
             }
 
             await AfterMetadataRefresh(itemOfType, refreshOptions, cancellationToken).ConfigureAwait(false);
@@ -1010,6 +1038,7 @@ namespace MediaBrowser.Providers.Manager
                     item.IsUnmatched = false;
                 }
 
+                refreshResult.OnlineCollection = remoteResult.OnlineCollection;
                 refreshResult.UpdateType |= remoteResult.UpdateType;
                 refreshResult.ErrorMessage = remoteResult.ErrorMessage;
                 refreshResult.Failures += remoteResult.Failures;
@@ -1195,6 +1224,8 @@ namespace MediaBrowser.Providers.Manager
 
                         LogInvalidProviderIds(result, providerName, logName);
 
+                        // The NFO may name others
+                        refreshResult.OnlineCollection ??= OnlineCollection.Get(result.Item);
                         MergeData(result, temp, [], replaceData, false);
                         MergeNewData(temp.Item, id);
 

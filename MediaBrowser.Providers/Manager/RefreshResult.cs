@@ -1,5 +1,6 @@
 #pragma warning disable CS1591
 
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Library;
 
 namespace MediaBrowser.Providers.Manager
@@ -26,6 +27,11 @@ namespace MediaBrowser.Providers.Manager
         /// Gets or sets a value indicating whether an online database was found to have an item whose NFO has no id of it.
         /// </summary>
         public bool HasMissingIds { get; set; }
+
+        /// <summary>
+        /// Gets or sets the collection an online database has the item in.
+        /// </summary>
+        public OnlineCollection? OnlineCollection { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the item has an NFO.

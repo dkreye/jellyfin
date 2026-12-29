@@ -12,6 +12,7 @@ using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
 using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
 using Microsoft.Extensions.Logging;
@@ -66,17 +67,17 @@ public class CollectionPostScanTask : ILibraryPostScanTask
     /// <returns>Task.</returns>
     public async Task Run(IProgress<double> progress, CancellationToken cancellationToken)
     {
-        var collectionSources = new Dictionary<string, CollectionSource>();
+        var collectionSources = new Dictionary<string, CollectionSource>(StringComparer.OrdinalIgnoreCase);
         var tagSources = new Dictionary<string, HashSet<Guid>>(StringComparer.OrdinalIgnoreCase);
         var formerItems = new List<BaseItem>();
 
         foreach (var library in _libraryManager.RootFolder.Children)
         {
-            // Unlike upstream the option only is about the collections of TMDb, those named in an NFO are always made
-            var includeOnline = _libraryManager.GetLibraryOptions(library).AutomaticallyAddToCollection;
+            // Unlike upstream AutomaticallyAddToCollection only is about the collections of TMDb
+            var options = _libraryManager.GetLibraryOptions(library);
 
-            AddItems(library, BaseItemKind.Movie, includeOnline, collectionSources, tagSources, formerItems);
-            AddItems(library, BaseItemKind.Series, false, collectionSources, tagSources, formerItems);
+            AddItems(library, BaseItemKind.Movie, options, collectionSources, tagSources, formerItems);
+            AddItems(library, BaseItemKind.Series, options, collectionSources, tagSources, formerItems);
         }
 
         var numComplete = 0;
@@ -101,8 +102,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
                 var boxSet = Find(boxSets, collectionName);
                 if (boxSet is null)
                 {
-                    // won't automatically create collection if only one item in it, unless its NFO asks for it
-                    if (itemIds.Count >= 2 || source.IsNamedByNfo)
+                    if (itemIds.Count >= source.MinSize)
                     {
                         var options = new CollectionCreationOptions
                         {
@@ -113,6 +113,12 @@ public class CollectionPostScanTask : ILibraryPostScanTask
 
                         await _collectionManager.AddToCollectionAsync(boxSet.Id, itemIds, false).ConfigureAwait(false);
                     }
+                }
+                else if (GetSize(boxSet, itemIds) < source.MinSize)
+                {
+                    _logger.LogInformation("Deleting collection {Name}, it has less than {Count} items", boxSet.Name, source.MinSize);
+                    _libraryManager.DeleteItem(boxSet, new DeleteOptions { DeleteFileLocation = true });
+                    boxSets.Remove(boxSet);
                 }
                 else
                 {
@@ -145,7 +151,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
         progress.Report(100);
     }
 
-    private void AddItems(BaseItem library, BaseItemKind kind, bool includeOnline, Dictionary<string, CollectionSource> sources, Dictionary<string, HashSet<Guid>> tagSources, List<BaseItem> formerItems)
+    private void AddItems(BaseItem library, BaseItemKind kind, LibraryOptions options, Dictionary<string, CollectionSource> sources, Dictionary<string, HashSet<Guid>> tagSources, List<BaseItem> formerItems)
     {
         var startIndex = 0;
         var pagesize = 1000;
@@ -167,7 +173,7 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             {
                 if (item is not Video { PrimaryVersionId: not null })
                 {
-                    CollectionSource.Add(sources, item, includeOnline);
+                    CollectionSource.Add(sources, item, options.AutomaticallyAddToCollection, options.MinCollectionSize);
                     CollectionSource.AddTags(tagSources, item);
 
                     if (item is IHasNfoCollections { FormerCollectionNames.Length: > 0 })
@@ -287,8 +293,13 @@ public class CollectionPostScanTask : ILibraryPostScanTask
         }
     }
 
+    // Items may just have left it, which only the instance in the cache knows. Those added by hand count as well.
+    private int GetSize(BoxSet boxSet, IEnumerable<Guid> itemIds)
+        => (_libraryManager.GetItemById(boxSet.Id) as BoxSet ?? boxSet).GetLinkedChildren().Select(i => i.Id).Union(itemIds).Count();
+
     private BoxSet? Find(List<BaseItem> boxSets, string collectionName)
         => (boxSets.FirstOrDefault(b => b?.Name == collectionName)
+            ?? boxSets.FirstOrDefault(b => string.Equals(b?.Name, collectionName, StringComparison.OrdinalIgnoreCase))
             ?? boxSets.FirstOrDefault(b => IsFolderOf(b, collectionName))) as BoxSet;
 
     // Former versions let TMDb rename a collection, which then was not found by its name any more
