@@ -20,7 +20,6 @@ jobs:
           docker network create n; docker run -d --name mock --network n --network-alias api.theporndb.net -v /b:/b -v $PWD/bench:/r python:3-alpine python -u /r/mock.py; sleep 3; docker logs mock
           docker run -d --name jf -v /b:/m -v /b/ro:/ro:ro -e SSL_CERT_FILE=/m/tls/alle.pem --network n $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
-          sudo python3 bench/dup.py http://$(ip):8096 test || true
-          D=$PWD; mkdir -p /tmp/ui; cd /tmp/ui; npm init -y >/dev/null; npm i playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1; cp $D/bench/dup.js .; node dup.js http://$(ip):8096 || true; cd $D; echo BILD; base64 -w 0 /b/ui.jpg | fold -w 3000 | sed 's/^/JPG /'
+          sudo python3 bench/ds.py http://$(ip):8096 test || true
           docker logs mock > /tmp/mock.log 2>&1; wc -l /tmp/mock.log | sed 's/^/MOCK /'; tail -12 /tmp/mock.log | sed 's/^/MOCK /'
           docker logs jf 2>&1 | grep -E "\[ERR\]|link" | cut -c1-300 | sort | uniq -c | sort -rn | head -20 | sed 's/^/LOG /'
