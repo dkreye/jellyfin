@@ -4,7 +4,7 @@ def film(n,f=None,nfo=None,lib='Filme'):
     d=f'/b/ro/{lib}/{n}'; os.makedirs(d); shutil.copy('/b/v.mkv',f'{d}/{f or n}.mkv')
     if nfo is not None: open(f'{d}/{f or n}.nfo','w').write('<movie>\n  <title>'+(f or n)+'</title>\n'+nfo+'</movie>\n')
 R='  <userrating>8</userrating>\n'
-film('Sorcerer (1977)','Atemlos vor Angst (1977)',R); film('Erfundener Titel Xyzzy (2003)',None,''); film('Casablanca (1999)',None,''); film('Casablanca (1942)',None,'  <unmatched>true</unmatched>\n'); film('Titanic Unbekannt (1997)',None,'')
+film('Sorcerer (1977)','Atemlos vor Angst (1977)',R); film('Erfundener Titel Xyzzy (2003)',None,''); film('Casablanca (1999)',None,''); film('Casablanca (1942)',None,'  <nomatch>true</nomatch>\n'); film('Titanic Unbekannt (1997)',None,'')
 film('Metropolis (1927)',None,''); film('Eigener Film (2001)',None,''); film('Alien - Covenant (2017)',None,None); film('The Matrix',None,''); film('Der Weisse Hai (1975)',None,''); film('Jaws (1975)','Der weiße Hai (1975)','')
 os.makedirs('/b/ro/Zwei'); open('/b/ro/Zwei/Sorcerer (1977).link','w').write('../Filme/Sorcerer (1977)')
 for s in ('Babylon Berlin','Dark','Erfundene Serie Xyzzy'):
@@ -28,7 +28,7 @@ print('ST Unmatch',c('POST',f"/Items/{find('Filme/Metropolis')['Id']}/Unmatch"))
 print('ST Apply',c('POST',f"/Items/RemoteSearch/Apply/{find('Filme/Eigener')['Id']}?replaceAllImages=false",{'Name':'Fight Club','ProviderIds':{'Tmdb':'550'},'SearchProviderName':'TheMovieDb'}))
 full(lib('Filme'),'false'); full(lib('Filme'),'true'); out('Aktualisiert')
 sh(); sh('--write'); time.sleep(20)
-x=open(F+'Casablanca (1942)/Casablanca (1942).nfo').read(); open(F+'Casablanca (1942)/Casablanca (1942).nfo','w').write(x.replace('  <unmatched>true</unmatched>\n',''))
+x=open(F+'Casablanca (1942)/Casablanca (1942).nfo').read(); open(F+'Casablanca (1942)/Casablanca (1942).nfo','w').write(x.replace('  <nomatch>true</nomatch>\n',''))
 p=F+'Erfundener Titel Xyzzy (2003)/Erfundener Titel Xyzzy (2003).nfo'; x=open(p).read(); open(p,'w').write(x.replace('</movie>','  <tmdbid>11</tmdbid>\n</movie>'))
 os.utime(p,(time.time()+180,)*2); os.utime(F+'Casablanca (1942)/Casablanca (1942).nfo',(time.time()+180,)*2); scan(); time.sleep(15); out('Sperre weg, ID von Hand')
 sh('--write'); time.sleep(30); sh('--write'); time.sleep(20); scan(); out('Ende'); sh(); os.system("sed -i 's,=./ro.,=/falsch,' /tmp/x.sh"); print('ST FALSCH',subprocess.run(['bash','/tmp/x.sh'],capture_output=True,text=True).stderr)

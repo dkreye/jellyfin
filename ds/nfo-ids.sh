@@ -31,7 +31,7 @@ add_ids() {
         while (match(own, "<" names[n] "[ >]") && (e = index(substr(own, RSTART), "</" names[n] ">")))
           own = substr(own, 1, RSTART - 1) substr(own, RSTART + e + length(names[n]) + 2)
       gsub(/<(tmdbcol|tmdbcolid|collectionnumber)>[^<]*/, "", own)
-      if (own ~ /<unmatched>[ \t\r\n]*true/) exit 4
+      if (own ~ /<nomatch>[ \t\r\n]*true/) exit 4
       if (own ~ /<([A-Za-z0-9_]*id)( [^>]*)?>[ \t\r\n]*[^< \t\r\n]/ || own ~ /<id [^>]*\/>/ || own ~ /(themoviedb\.org|imdb\.com|thetvdb\.com)\//) exit 3
 
       # userrating bleibt am Ende
