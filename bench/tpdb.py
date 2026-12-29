@@ -42,6 +42,10 @@ for f in ('eins','nfo','id','ro'):
     if f!='eins': open(f'{d}/{l}-{f}.nfo','w').write(f'<movie>\n  <title>Hand {l}</title>\n{x}  <plot>Hand</plot>\n  <eigenes>x</eigenes>\n</movie>\n')
 c('POST',f'/Library/VirtualFolders?name={l}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+l},{'Path':'/ro/'+l}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':['ThePornDB'],'ImageFetcherOrder':['ThePornDB']}]}})
 scan(); out('scan'); L=L0
+for l,art,v in L:
+    print('AUFGEHOBEN',l,[c('POST',f"/Items/{i['Id']}/Unmatch") for i in c('GET',f'/Items?userId={U}&ParentId={lid(l)}&Recursive=true&IncludeItemTypes=Movie')['Items']])
+print('NFO danach',re.sub(r'\s+',' ',open('/b/P2/P2-nfo/P2-nfo.nfo').read()))
+scan(); out('scan2')
 def ref(i,v): return c('POST',f'/Items/{i}/Refresh?Recursive=true&ImageRefreshMode=FullRefresh&MetadataRefreshMode=FullRefresh&ReplaceAllImages={v[2]}&RegenerateTrickplay=false&ReplaceAllMetadata={v[1]}')
 for l,art,v in L:
     if art=='Bibliothek': print('REF',l,ref(lid(l),v))
