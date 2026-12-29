@@ -28,7 +28,7 @@ class H(http.server.BaseHTTPRequestHandler):
             t='application/json'; p=u.path.strip('/').split('/')
             if len(p)==1 and p[0]=='scenes':
                 r={'data':find(q.get('parse',[''])[0],q.get('hash',[''])[0])}
-            elif len(p)==2 and p[0]=='scenes': r={'data':ALL.get(p[1]) or scene(p[1])}
+            elif len(p)==2 and p[0]=='scenes': r={'data':ALL.get(p[1]) or (scene(p[1],site='Zweitstudio') if p[1].startswith('zweit') else scene(p[1]))}
             else: r={'data':[]}
             d=json.dumps(r).encode()
         s.send_response(200); s.send_header('Content-Type',t); s.send_header('Content-Length',str(len(d))); s.end_headers(); s.wfile.write(d)
