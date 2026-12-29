@@ -15,7 +15,8 @@ jobs:
           set -e
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u x --password-stdin
           PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; docker pull -q $PLUS
-          sudo mkdir -p /b/media /b/ro; sudo chown -R $USER /b; docker run -d --name jf -v /b/media:/media -v /b/ro:/ro:ro $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
-          python3 bench/plugin.py http://$(ip):8096 install; docker restart jf >/dev/null
-          python3 bench/plugin.py http://$(ip):8096 pruefen || true
-          docker logs jf 2>&1 | grep -iE "could not be added|StudioCollections|Collection .*error|Error updating" | cut -c1-300 | head -30 | sed 's/^/LOG /'
+          sudo mkdir -p /b; sudo chmod 777 /b; docker run --rm -v /b:/b --entrypoint /usr/lib/jellyfin-ffmpeg/ffmpeg $PLUS -v error -f lavfi -i testsrc=d=20:s=640x360 -c:v libx264 /b/v.mkv; sudo chown -R $USER /b
+          mkdir -p /b/A /b/B /b/C /b/D
+          docker run -d --name jf -v /b:/m $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
+          sudo python3 bench/refresh.py http://$(ip):8096 || true
+          docker logs jf 2>&1 | grep -E "\[ERR\]" | cut -c1-250 | head | sed 's/^/LOG /'
