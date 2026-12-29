@@ -11,5 +11,25 @@ namespace MediaBrowser.Providers.Manager
         public string? ErrorMessage { get; set; }
 
         public int Failures { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether an online database was found to have an item that had no id before, not even in its NFO.
+        /// </summary>
+        public bool IsNewlyMatched { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether an item has a match again that a user had removed.
+        /// </summary>
+        public bool IsMatchedAgain { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether an online database was found to have an item whose NFO has no id of it.
+        /// </summary>
+        public bool HasMissingIds { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the item has an NFO.
+        /// </summary>
+        public bool HasLocalMetadata { get; set; }
     }
 }

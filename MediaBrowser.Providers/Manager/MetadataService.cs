@@ -14,6 +14,7 @@ using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Audio;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.IO;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Persistence;
@@ -94,6 +95,9 @@ namespace MediaBrowser.Providers.Manager
             var itemOfType = (TItemType)item;
             var updateType = ItemUpdateType.None;
 
+            // All items of a library get the same options, but the images found for one must not count for the others
+            refreshOptions = new MetadataRefreshOptions(refreshOptions);
+
             var libraryOptions = LibraryManager.GetLibraryOptions(item);
             var isFirstRefresh = item.DateLastRefreshed == DateTime.MinValue;
             var hasRefreshedMetadata = true;
@@ -112,10 +116,12 @@ namespace MediaBrowser.Providers.Manager
                 }
             }
 
-            if (refreshOptions.ReplaceAllImages && UnmatchedItem.IsUnmatched(item))
+            var wasUnmatched = UnmatchedItem.IsUnmatched(item);
+            var isReplacingImages = refreshOptions.ReplaceAllImages;
+            if (wasUnmatched)
             {
                 // Its images are not from an online database, so none would come back
-                refreshOptions = new MetadataRefreshOptions(refreshOptions) { ReplaceAllImages = false };
+                refreshOptions.ReplaceAllImages = false;
             }
 
             if (refreshOptions.RemoveOldMetadata && refreshOptions.ReplaceAllImages)
@@ -166,6 +172,8 @@ namespace MediaBrowser.Providers.Manager
             }
 
             var isIdentified = false;
+            var hasOutdatedNote = false;
+            var hasMissingIds = false;
 
             // Next run metadata providers
             if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
@@ -195,6 +203,39 @@ namespace MediaBrowser.Providers.Manager
                     var hasMetadataSavers = ProviderManager.GetMetadataSavers(item, libraryOptions).Any();
                     var result = await RefreshWithProviders(metadataResult, id, refreshOptions, providers, ImageProvider, hasMetadataSavers, cancellationToken).ConfigureAwait(false);
 
+                    if (wasUnmatched && !UnmatchedItem.IsUnmatched(item))
+                    {
+                        refreshOptions.ReplaceAllImages = isReplacingImages;
+                        allImageProviders = ProviderManager.GetImageProviders(item, refreshOptions).ToList();
+                    }
+
+                    // A match is the same whether a user picks it or not. Only an NFO that cannot be changed still wins. Without
+                    // one this just matters for a search for missing data, which would keep the file name as the title.
+                    if (result.IsNewlyMatched
+                        && (result.HasLocalMetadata
+                            ? hasMetadataSavers && ProviderManager.HasWritableMetadataFile(item)
+                            : refreshOptions.MetadataRefreshMode == MetadataRefreshMode.FullRefresh && !refreshOptions.ReplaceAllMetadata))
+                    {
+                        item.ForcedSortName = null;
+                        return await RefreshMetadata(
+                            item,
+                            new MetadataRefreshOptions(refreshOptions)
+                            {
+                                MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                                ReplaceAllMetadata = true,
+                                RemoveOldMetadata = true,
+                                SearchResult = new RemoteSearchResult
+                                {
+                                    Name = item.Name,
+                                    ProductionYear = item.ProductionYear,
+                                    ProviderIds = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase)
+                                }
+                            },
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    hasOutdatedNote = result.IsMatchedAgain && result.HasLocalMetadata;
+                    hasMissingIds = result.HasMissingIds && hasMetadataSavers;
                     updateType |= result.UpdateType;
                     isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
                     if (isIdentified && hasMetadataSavers)
@@ -215,6 +256,13 @@ namespace MediaBrowser.Providers.Manager
             }
             else if (refreshOptions.ImageRefreshMode > MetadataRefreshMode.ValidationOnly)
             {
+                // Images that are not next to the media are missing there
+                if (refreshOptions.ImageRefreshMode == MetadataRefreshMode.FullRefresh
+                    && await ImageProvider.MoveImagesToMediaAsync(item, cancellationToken).ConfigureAwait(false))
+                {
+                    updateType |= ItemUpdateType.ImageUpdate;
+                }
+
                 // Next run remote image providers, now that local image providers didn't throw
                 var providers = GetNonLocalImageProviders(item, allImageProviders, refreshOptions).ToList();
 
@@ -252,6 +300,18 @@ namespace MediaBrowser.Providers.Manager
             if (isIdentified)
             {
                 await ProviderManager.UpdateIdentifiedMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                if (hasOutdatedNote)
+                {
+                    await ProviderManager.RemoveUnmatchedNoteAsync(item, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (hasMissingIds)
+                {
+                    await ProviderManager.AddMissingIdsToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             await AfterMetadataRefresh(itemOfType, refreshOptions, cancellationToken).ConfigureAwait(false);
@@ -873,6 +933,7 @@ namespace MediaBrowser.Providers.Manager
                                 refreshResult.UpdateType |= ItemUpdateType.ImageUpdate;
                             }
 
+                            refreshResult.HasLocalMetadata = true;
                             localTags = localItem.Item.Tags;
                             localCollections = localItem.Item as IHasNfoCollections;
                             MergeData(localItem, temp, [], false, true);
@@ -898,19 +959,29 @@ namespace MediaBrowser.Providers.Manager
             }
 
             var hasRemoteMetadata = false;
+            var wasMatched = UnmatchedItem.HasMatch(item) || UnmatchedItem.HasMatch(temp.Item);
+            var localMatches = UnmatchedItem.GetMatches(temp.Item).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var isLocalLocked = temp.Item.IsLocked;
             var isUnmatched = temp.Item.IsUnmatched || UnmatchedItem.IsUnmatched(item);
+
+            // Scans leave it alone, but a user who asks for metadata wants another try
+            var isSearchedAgain = (temp.Item.IsUnmatched || item.IsUnmatched)
+                && !options.IsAutomated
+                && options.MetadataRefreshMode == MetadataRefreshMode.FullRefresh;
             if (isUnmatched)
             {
-                // An NFO that cannot be changed may still have them, and so may the path
-                temp.Item.ProviderIds.Clear();
-                item.ProviderIds.Clear();
-
                 // Read from the path, which no provider will do again
                 temp.Item.ProductionYear ??= item.ProductionYear;
             }
 
-            if (!isLocalLocked && !isUnmatched && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
+            if (isUnmatched && !isSearchedAgain)
+            {
+                // An NFO that cannot be changed may still have them, and so may the path
+                temp.Item.ProviderIds.Clear();
+                item.ProviderIds.Clear();
+            }
+
+            if (!isLocalLocked && (!isUnmatched || isSearchedAgain) && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
             {
                 var remoteProviders = providers.OfType<IRemoteMetadataProvider<TItemType, TIdType>>();
 
@@ -924,6 +995,21 @@ namespace MediaBrowser.Providers.Manager
                 var remoteResult = await ExecuteRemoteProviders(temp, logName, false, id, remoteProviders, cancellationToken).ConfigureAwait(false);
 
                 hasRemoteMetadata = remoteResult.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
+                if (options.SearchResult is null && item is Movie or Series)
+                {
+                    refreshResult.IsNewlyMatched = !wasMatched && UnmatchedItem.HasMatch(temp.Item);
+                    refreshResult.HasMissingIds = refreshResult.HasLocalMetadata
+                        && hasRemoteMetadata
+                        && UnmatchedItem.GetMatches(temp.Item).Any(i => !localMatches.Contains(i));
+                }
+
+                if (isSearchedAgain && UnmatchedItem.HasMatch(temp.Item))
+                {
+                    refreshResult.IsMatchedAgain = true;
+                    temp.Item.IsUnmatched = false;
+                    item.IsUnmatched = false;
+                }
+
                 refreshResult.UpdateType |= remoteResult.UpdateType;
                 refreshResult.ErrorMessage = remoteResult.ErrorMessage;
                 refreshResult.Failures += remoteResult.Failures;

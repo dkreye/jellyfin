@@ -840,6 +840,28 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
+        public bool HasWritableMetadataFile(BaseItem item)
+            => GetMetadataFileUpdaters(item).Any(i => i.HasWritableFile(item));
+
+        /// <inheritdoc/>
+        public async Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
+        {
+            foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
+            {
+                await ChangeMetadataFileAsync(item, saver, () => saver.AddMissingIdsAsync(item, cancellationToken)).ConfigureAwait(false);
+            }
+        }
+
+        /// <inheritdoc/>
+        public async Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken)
+        {
+            foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
+            {
+                await ChangeMetadataFileAsync(item, saver, () => saver.RemoveUnmatchedNoteAsync(item, cancellationToken)).ConfigureAwait(false);
+            }
+        }
+
+        /// <inheritdoc/>
         public async Task AddCollectionToMetadataFilesAsync(IEnumerable<BaseItem> items, string name, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(name))

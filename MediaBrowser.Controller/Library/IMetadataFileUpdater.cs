@@ -12,6 +12,13 @@ namespace MediaBrowser.Controller.Library;
 public interface IMetadataFileUpdater : IMetadataFileSaver
 {
     /// <summary>
+    /// Gets a value indicating whether the item has a file that may be written.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>Whether there is a file and it is not read-only.</returns>
+    bool HasWritableFile(BaseItem item);
+
+    /// <summary>
     /// Gets the entries a file of the item would have now.
     /// </summary>
     /// <param name="item">The item.</param>
@@ -28,6 +35,22 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     Task UpdateAsync(BaseItem item, XElement? previous, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds the ids to the existing file of an item that it does not have yet.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes the note from the existing file of an item that no online database has it.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken);
 
     /// <summary>
     /// Removes a wrong match from the existing file of an item: all ids, and the entries that are those of the match.

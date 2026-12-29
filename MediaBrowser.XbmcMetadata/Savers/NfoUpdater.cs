@@ -148,6 +148,54 @@ internal sealed class NfoUpdater
     }
 
     /// <summary>
+    /// Removes the note that no online database has the item.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="rootName">The name of the root element.</param>
+    /// <returns>The new content.</returns>
+    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
+    public static string RemoveUnmatchedNote(string nfo, string rootName)
+    {
+        var (xml, tail) = Split(nfo, rootName);
+        var document = Load(xml);
+        var notes = document.Root!.Elements("unmatched").ToList();
+        notes.ForEach(Remove);
+
+        return notes.Count == 0 ? nfo : Write(document, xml) + tail;
+    }
+
+    /// <summary>
+    /// Adds the ids of providers an NFO has none of yet.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="current">The entries now.</param>
+    /// <returns>The new content.</returns>
+    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
+    public static string AddMissingIds(string nfo, XElement current)
+    {
+        var (xml, tail) = Split(nfo, current.Name.LocalName);
+        var document = Load(xml);
+        var updater = new NfoUpdater(document.Root!, null);
+
+        var existing = updater._root.Elements()
+            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
+            .Select(GetProvider)
+            .Concat(updater._root.Elements("id").Attributes().Select(i => i.Name.LocalName))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // That of the collection is up to the NFO
+        var missing = GetIds(current)
+            .Where(i => !existing.Contains(i.Key) && !string.Equals(i.Key, "tmdbcollection", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(i.Value.Value))
+            .ToList();
+        foreach (var (provider, element) in missing)
+        {
+            updater.SetId(provider, element);
+        }
+
+        return missing.Count == 0 ? nfo : Write(document, xml) + tail;
+    }
+
+    /// <summary>
     /// Adds a collection to an NFO that does not name it yet.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>

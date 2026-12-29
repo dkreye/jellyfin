@@ -178,9 +178,100 @@ namespace MediaBrowser.Providers.Manager
             if (oldBackdropImages.Length > 0 && oldBackdropImages.Length < item.GetImages(ImageType.Backdrop).Count())
             {
                 PruneImages(item, oldBackdropImages);
+
+                // The new ones were saved behind the old ones
+                await SaveAgainAsync(item, item.GetImages(ImageType.Backdrop).ToArray(), cancellationToken).ConfigureAwait(false);
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Moves images from the internal metadata folder to the media, if the library saves them there.
+        /// </summary>
+        /// <param name="item">The <see cref="BaseItem"/>.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>Whether the item has changed.</returns>
+        public async Task<bool> MoveImagesToMediaAsync(BaseItem item, CancellationToken cancellationToken)
+        {
+            if (!item.IsFileProtocol
+                || !item.SupportsLocalMetadata
+                || item is not (Video or Series or Season)
+                || item.ExtraType.HasValue
+                || !item.IsSaveLocalMetadataEnabled())
+            {
+                return false;
+            }
+
+            var internalPath = item.GetInternalMetadataPath();
+
+            // An episode only has its primary image next to the media
+            var images = (item is Episode ? [ImageType.Primary] : _singularImages)
+                .Select(i => item.GetImageInfo(i, 0))
+                .Where(i => i is not null && IsInternal(i))
+                .ToList();
+
+            // Internal ones among others would take their names
+            var backdrops = item is Episode ? [] : item.GetImages(ImageType.Backdrop).ToList();
+            if (backdrops.All(IsInternal))
+            {
+                images.AddRange(backdrops);
+            }
+
+            if (images.Count == 0 || !IsWritable(item.ContainingFolderPath))
+            {
+                return false;
+            }
+
+            await SaveAgainAsync(item, images, cancellationToken).ConfigureAwait(false);
+            return true;
+
+            bool IsInternal(ItemImageInfo image)
+                => image.IsLocalFile && image.Path.StartsWith(internalPath, StringComparison.OrdinalIgnoreCase) && File.Exists(image.Path);
+        }
+
+        private static bool IsWritable(string folder)
+        {
+            try
+            {
+                using var stream = new FileStream(Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Saves images under the names and in the folder that new ones would get.
+        /// </summary>
+        private async Task SaveAgainAsync(BaseItem item, IReadOnlyList<ItemImageInfo> images, CancellationToken cancellationToken)
+        {
+            if (images.Any(i => !File.Exists(i.Path)))
+            {
+                return;
+            }
+
+            var contents = new List<(ImageType Type, string MimeType, byte[] Content)>();
+            foreach (var image in images)
+            {
+                contents.Add((image.Type, MimeTypes.GetMimeType(image.Path), await File.ReadAllBytesAsync(image.Path, cancellationToken).ConfigureAwait(false)));
+            }
+
+            PruneImages(item, images);
+            foreach (var (type, mimeType, content) in contents)
+            {
+                await _providerManager.SaveImage(item, new MemoryStream(content), mimeType, type, null, cancellationToken).ConfigureAwait(false);
+            }
+
+            foreach (var folder in images.Select(i => Path.GetDirectoryName(i.Path)).Distinct().Where(i => string.Equals(Path.GetFileName(i), "extrafanart", StringComparison.OrdinalIgnoreCase)))
+            {
+                if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                {
+                    Directory.Delete(folder);
+                }
+            }
         }
 
         /// <summary>

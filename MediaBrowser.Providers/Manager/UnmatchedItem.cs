@@ -33,6 +33,24 @@ internal static partial class UnmatchedItem
         };
 
     /// <summary>
+    /// Checks whether an item has an id of an online database. That of its collection does not count.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>Whether the item has a match.</returns>
+    public static bool HasMatch(BaseItem item)
+        => GetMatches(item).Any();
+
+    /// <summary>
+    /// Gets the online databases an item has an id of. That of its collection does not count.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The names of the databases.</returns>
+    public static IEnumerable<string> GetMatches(BaseItem item)
+        => item.ProviderIds
+            .Where(i => !string.IsNullOrEmpty(i.Value) && !string.Equals(i.Key, nameof(MetadataProvider.TmdbCollection), StringComparison.OrdinalIgnoreCase))
+            .Select(i => i.Key);
+
+    /// <summary>
     /// Removes everything a wrong match may have brought. Locked fields and what only an NFO can give stay.
     /// </summary>
     /// <param name="item">The item.</param>
