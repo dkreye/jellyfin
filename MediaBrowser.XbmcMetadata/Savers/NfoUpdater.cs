@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using MediaBrowser.Controller.Collections;
@@ -12,7 +14,7 @@ namespace MediaBrowser.XbmcMetadata.Savers;
 /// <summary>
 /// Changes single entries of an NFO and leaves the rest as it is, including comments and indentation.
 /// </summary>
-internal sealed class NfoUpdater
+internal sealed partial class NfoUpdater
 {
     /// <summary>
     /// Entries the parser reads into the same field, by the name of the field.
@@ -42,7 +44,7 @@ internal sealed class NfoUpdater
     [
         "title", "sorttitle", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
         "mpaa", "customrating", "ratings", "rating", "criticrating", "genre", "tag", "studio", "country", "trailer",
-        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "nomatch"
+        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart"
     ];
 
     /// <summary>
@@ -57,6 +59,11 @@ internal sealed class NfoUpdater
     /// The entries that are only written if the file already has them, because the parser does not read them.
     /// </summary>
     private static readonly HashSet<string> _onlyExisting = new(StringComparer.Ordinal) { "outline", "episodeguide", "art" };
+
+    /// <summary>
+    /// The fields whose values from several sources are all kept, so a file that has some may lack others.
+    /// </summary>
+    private static readonly HashSet<string> _lists = new(StringComparer.Ordinal) { "tag", "studio", "country" };
 
     /// <summary>
     /// The fields nobody writes by hand, and that may have changed online since.
@@ -124,59 +131,68 @@ internal sealed class NfoUpdater
     }
 
     /// <summary>
+    /// Gets the entries of an NFO that an edit would contradict. All ids count, even if the NFO does not have them.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="previous">The entries before the edit.</param>
+    /// <param name="current">The entries now.</param>
+    /// <returns>The names of the entries.</returns>
+    public static IReadOnlyList<string> GetContradictions(string nfo, XElement previous, XElement current)
+    {
+        HashSet<string> fields;
+        try
+        {
+            fields = GetFields(Load(Split(nfo, current.Name.LocalName).Xml).Root!).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (XmlException)
+        {
+            // Nobody can read it
+            fields = [];
+        }
+
+        return GetChangedFields(previous, current)
+            .Select(i => i.Field)
+            .Where(i => !_onlyExisting.Contains(i) && (fields.Contains(i) || (i is "rating" or "criticrating" && fields.Contains("ratings"))))
+            .Concat(GetChangedIds(previous, current).Select(i => i.Provider + "id"))
+            .ToList();
+    }
+
+    /// <summary>
     /// Removes a wrong match from an NFO.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>
     /// <param name="match">The entries of the match, or null if they are not known.</param>
     /// <param name="rootName">The name of the root element.</param>
-    /// <param name="isUnmatched">Whether to note that no online database has the item.</param>
     /// <param name="idKeys">The keys of the providers that may have an id in the NFO, in addition to the usual ones.</param>
     /// <returns>The new content.</returns>
     /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string RemoveMatch(string nfo, XElement? match, string rootName, bool isUnmatched, IEnumerable<string>? idKeys = null)
+    public static string RemoveMatch(string nfo, XElement? match, string rootName, IEnumerable<string>? idKeys = null)
     {
         var (xml, tail) = Split(nfo, rootName);
         var document = Load(xml);
         var updater = new NfoUpdater(document.Root!, idKeys);
         updater.RemoveMatch(match);
-        if (isUnmatched)
-        {
-            updater.Replace("nomatch", [new XElement("nomatch", "true")], false);
-        }
 
         // The parser reads the ids of links after the XML
         return Write(document, xml) + (tail.Contains("://", StringComparison.Ordinal) ? string.Empty : tail);
     }
 
     /// <summary>
-    /// Adds the ids of providers an NFO has none of yet.
+    /// Adds the ids and the other entries that describe the title an NFO does not have yet. Those it has stay as they are.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>
     /// <param name="current">The entries now.</param>
     /// <returns>The new content.</returns>
     /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string AddMissingIds(string nfo, XElement current)
+    public static string AddMissing(string nfo, XElement current)
     {
         var (xml, tail) = Split(nfo, current.Name.LocalName);
         var document = Load(xml);
         var updater = new NfoUpdater(document.Root!, null);
+        updater.AddMissingFields(current);
+        updater.AddMissingIds(current);
 
-        var existing = updater._root.Elements()
-            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
-            .Select(GetProvider)
-            .Concat(updater._root.Elements("id").Attributes().Select(i => i.Name.LocalName))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // That of the collection is up to the NFO
-        var missing = GetIds(current)
-            .Where(i => !existing.Contains(i.Key) && !string.Equals(i.Key, "tmdbcollection", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(i.Value.Value))
-            .ToList();
-        foreach (var (provider, element) in missing)
-        {
-            updater.SetId(provider, element);
-        }
-
-        return missing.Count == 0 ? nfo : Write(document, xml) + tail;
+        return updater._isChanged ? Write(document, xml) + tail : nfo;
     }
 
     /// <summary>
@@ -260,7 +276,7 @@ internal sealed class NfoUpdater
             }
         }
 
-        removed.ForEach(Remove);
+        removed.ForEach(i => Remove(i));
 
         return Write(document, xml) + tail;
     }
@@ -274,10 +290,66 @@ internal sealed class NfoUpdater
     private static IEnumerable<string> GetSetNames(XElement set)
         => (set.HasElements ? set.Elements("name") : [set]).Select(i => i.Value.Trim());
 
+    [GeneratedRegex(@"<\?nfo-source ([0-9]+)\?>")]
+    private static partial Regex SourceRegex();
+
     private static XDocument Load(string xml)
     {
         using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });
-        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        foreach (var (element, text) in document.Root!.Elements().Zip(GetSources(xml)))
+        {
+            element.AddAnnotation(new Source(text, element.ToString(SaveOptions.DisableFormatting)));
+        }
+
+        return document;
+    }
+
+    /// <summary>
+    /// Gets the entries exactly as they are in the file. Written anew they would lose the form of quotes, entities and empty elements.
+    /// </summary>
+    private static List<string> GetSources(string xml)
+    {
+        var lines = new List<int> { 0 };
+        for (var i = 0; i < xml.Length; i++)
+        {
+            if (xml[i] == '\n' || (xml[i] == '\r' && (i + 1 == xml.Length || xml[i + 1] != '\n')))
+            {
+                lines.Add(i + 1);
+            }
+        }
+
+        var sources = new List<string>();
+        var start = -1;
+        using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { CheckCharacters = false });
+        while (reader.Read())
+        {
+            var isEnd = reader.NodeType == XmlNodeType.EndElement;
+            if (reader.Depth != (isEnd ? 0 : 1))
+            {
+                continue;
+            }
+
+            // The position is that of the name or text, without what introduces it
+            var info = (IXmlLineInfo)reader;
+            var introduction = reader.NodeType switch
+            {
+                XmlNodeType.Element => 1,
+                XmlNodeType.EndElement or XmlNodeType.ProcessingInstruction => 2,
+                XmlNodeType.Comment => 4,
+                XmlNodeType.CDATA => 9,
+                _ => 0
+            };
+            var position = lines[info.LineNumber - 1] + info.LinePosition - 1 - introduction;
+            if (start != -1)
+            {
+                sources.Add(xml[start..position]);
+            }
+
+            start = reader.NodeType == XmlNodeType.Element ? position : -1;
+        }
+
+        return sources;
     }
 
     private static (string Xml, string Tail) Split(string nfo, string rootName)
@@ -295,6 +367,16 @@ internal sealed class NfoUpdater
 
     private static string Write(XDocument document, string xml)
     {
+        var sources = new List<string>();
+        foreach (var element in document.Root!.Elements().ToList())
+        {
+            if (element.Annotation<Source>() is { } source && string.Equals(source.Content, element.ToString(SaveOptions.DisableFormatting), StringComparison.Ordinal))
+            {
+                element.ReplaceWith(new XProcessingInstruction("nfo-source", sources.Count.ToString(CultureInfo.InvariantCulture)));
+                sources.Add(source.Text);
+            }
+        }
+
         var builder = new StringBuilder();
         var settings = new XmlWriterSettings
         {
@@ -315,7 +397,8 @@ internal sealed class NfoUpdater
         }
 
         var declarationEnd = xml.StartsWith("<?xml", StringComparison.Ordinal) ? xml.IndexOf("?>", StringComparison.Ordinal) : -1;
-        return declarationEnd == -1 ? builder.ToString() : xml[..(declarationEnd + 2)] + builder;
+        var result = SourceRegex().Replace(builder.ToString(), i => sources[int.Parse(i.Groups[1].ValueSpan, CultureInfo.InvariantCulture)]);
+        return declarationEnd == -1 ? result : xml[..(declarationEnd + 2)] + result;
     }
 
     private static string GetIndent(XElement root)
@@ -444,6 +527,52 @@ internal sealed class NfoUpdater
         return key[key.IndexOf('|', StringComparison.Ordinal)..];
     }
 
+    private void AddMissingFields(XElement current)
+    {
+        var fields = GetFields(current);
+        foreach (var field in _titleFields.Where(i => !_onlyExisting.Contains(i) && fields.Contains(i)))
+        {
+            var elements = fields[field].ToList();
+            var existing = _root.Elements().Where(i => string.Equals(GetField(i), field, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(i.Value)).ToList();
+            if (existing.Count == 0)
+            {
+                // The list may have it as well
+                if (field is not ("rating" or "criticrating") || !_root.Elements("ratings").Elements("rating").Any(i => IsCriticRating(i) == (field == "criticrating")))
+                {
+                    _isChanged = true;
+                    Replace(field, elements, true);
+                }
+            }
+            else if (_lists.Contains(field))
+            {
+                // One entry may name several, separated by slashes
+                var values = existing.SelectMany(i => i.Value.Split('/').Append(i.Value)).Select(i => i.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var missing = elements.Where(i => values.Add(i.Value.Trim())).ToList();
+                _isChanged |= missing.Count > 0;
+                InsertAfter(existing[^1], missing);
+            }
+        }
+    }
+
+    private void AddMissingIds(XElement current)
+    {
+        var existing = _root.Elements()
+            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
+            .Select(GetProvider)
+            .Concat(_root.Elements("id").Attributes().Select(i => i.Name.LocalName))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // That of the collection is up to the NFO
+        foreach (var (provider, element) in GetIds(current))
+        {
+            if (!existing.Contains(provider) && !string.Equals(provider, "tmdbcollection", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(element.Value))
+            {
+                _isChanged = true;
+                SetId(provider, element);
+            }
+        }
+    }
+
     private void ReplaceTitle(XElement current)
     {
         _isChanged = true;
@@ -479,16 +608,8 @@ internal sealed class NfoUpdater
 
     private void ReplaceChanges(XElement previous, XElement current)
     {
-        var previousFields = GetFields(previous);
-        var currentFields = GetFields(current);
-        foreach (var field in previousFields.Concat(currentFields).Select(i => i.Key).Distinct(StringComparer.Ordinal).ToList())
+        foreach (var (field, elements) in GetChangedFields(previous, current))
         {
-            var elements = currentFields[field].ToList();
-            if (previousFields[field].Select(GetKey).ToHashSet(StringComparer.Ordinal).SetEquals(elements.Select(GetKey)))
-            {
-                continue;
-            }
-
             _isChanged = true;
             if (field is "rating" or "criticrating" && _root.Elements("ratings").LastOrDefault() is { } ratings)
             {
@@ -500,17 +621,33 @@ internal sealed class NfoUpdater
             }
         }
 
+        foreach (var (provider, element) in GetChangedIds(previous, current))
+        {
+            _isChanged = true;
+            SetId(provider, element);
+        }
+    }
+
+    private static List<(string Field, List<XElement> Elements)> GetChangedFields(XElement previous, XElement current)
+    {
+        var previousFields = GetFields(previous);
+        var currentFields = GetFields(current);
+        return previousFields.Concat(currentFields)
+            .Select(i => i.Key)
+            .Distinct(StringComparer.Ordinal)
+            .Where(i => !previousFields[i].Select(GetKey).ToHashSet(StringComparer.Ordinal).SetEquals(currentFields[i].Select(GetKey)))
+            .Select(i => (i, currentFields[i].ToList()))
+            .ToList();
+    }
+
+    private static List<(string Provider, XElement? Element)> GetChangedIds(XElement previous, XElement current)
+    {
         var previousIds = GetIds(previous);
         var currentIds = GetIds(current);
-        foreach (var provider in previousIds.Keys.Union(currentIds.Keys).ToList())
-        {
-            var element = currentIds.GetValueOrDefault(provider);
-            if (!string.Equals(previousIds.GetValueOrDefault(provider)?.Value, element?.Value, StringComparison.Ordinal))
-            {
-                _isChanged = true;
-                SetId(provider, element);
-            }
-        }
+        return previousIds.Keys.Union(currentIds.Keys)
+            .Select(i => (Provider: i, Element: currentIds.GetValueOrDefault(i)))
+            .Where(i => !string.Equals(previousIds.GetValueOrDefault(i.Provider)?.Value, i.Element?.Value, StringComparison.Ordinal))
+            .ToList();
     }
 
     private void Replace(string field, List<XElement> elements, bool keepEqual)
@@ -545,6 +682,13 @@ internal sealed class NfoUpdater
             }
         }
 
+        if (removed.Any(i => i.Nodes().OfType<XCData>().Any()))
+        {
+            elements = elements.Select(i => i.HasElements ? i : new XElement(i.Name, i.Attributes(), new XCData(i.Value))).ToList();
+        }
+
+        // A comment stays with an entry whose value changes
+        var isReplaced = lastKept is null && elements.Count > 0;
         if (lastKept is not null)
         {
             InsertAfter(lastKept, elements);
@@ -562,7 +706,10 @@ internal sealed class NfoUpdater
             Append(elements);
         }
 
-        removed.ForEach(Remove);
+        foreach (var element in removed)
+        {
+            Remove(element, isReplaced && element == removed[0]);
+        }
     }
 
     /// <summary>
@@ -627,10 +774,11 @@ internal sealed class NfoUpdater
 
     private void InsertAfter(XElement position, IEnumerable<XElement> elements)
     {
+        var last = GetComments(position).LastOrDefault() ?? position;
         foreach (var element in elements.Reverse())
         {
-            position.AddAfterSelf(Format(element, _indent));
-            AddIndent(position.AddAfterSelf);
+            last.AddAfterSelf(Format(element, _indent));
+            AddIndent(last.AddAfterSelf);
         }
     }
 
@@ -638,6 +786,18 @@ internal sealed class NfoUpdater
     {
         if (elements.Count == 0)
         {
+            return;
+        }
+
+        // The own rating stays the last entry
+        if (_root.Elements().LastOrDefault() is { } last && string.Equals(last.Name.LocalName, "userrating", StringComparison.Ordinal))
+        {
+            foreach (var element in elements)
+            {
+                last.AddBeforeSelf(Format(element, _indent));
+                AddIndent(last.AddBeforeSelf);
+            }
+
             return;
         }
 
@@ -670,8 +830,28 @@ internal sealed class NfoUpdater
         }
     }
 
-    private static void Remove(XElement element)
+    /// <summary>
+    /// Gets the comments that follow an entry in the same line and therefore belong to it.
+    /// </summary>
+    private static List<XNode> GetComments(XElement element)
     {
+        var comments = new List<XNode>();
+        for (var node = element.NextNode; node is XComment || (node is XText text && string.IsNullOrWhiteSpace(text.Value) && !text.Value.Contains('\n', StringComparison.Ordinal)); node = node.NextNode)
+        {
+            comments.Add(node);
+        }
+
+        // Without the space that follows them
+        return comments.Take(comments.FindLastIndex(i => i is XComment) + 1).ToList();
+    }
+
+    private static void Remove(XElement element, bool keepComments = false)
+    {
+        if (!keepComments)
+        {
+            GetComments(element).ForEach(i => i.Remove());
+        }
+
         if (element.PreviousNode is XText text && string.IsNullOrWhiteSpace(text.Value))
         {
             text.Remove();
@@ -698,4 +878,11 @@ internal sealed class NfoUpdater
         result.Add(new XText(indent));
         return result;
     }
+
+    /// <summary>
+    /// An entry as it is in the file.
+    /// </summary>
+    /// <param name="Text">The text in the file.</param>
+    /// <param name="Content">What it says, to notice changes.</param>
+    private sealed record Source(string Text, string Content);
 }

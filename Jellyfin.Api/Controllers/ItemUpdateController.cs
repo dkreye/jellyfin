@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -68,16 +69,37 @@ public class ItemUpdateController : BaseJellyfinApiController
     /// <param name="request">The new item properties.</param>
     /// <response code="204">Item updated.</response>
     /// <response code="404">Item not found.</response>
+    /// <response code="409">The changes contradict an NFO that cannot be written.</response>
     /// <returns>An <see cref="NoContentResult"/> on success, or a <see cref="NotFoundResult"/> if the item could not be found.</returns>
     [HttpPost("Items/{itemId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> UpdateItem([FromRoute, Required] Guid itemId, [FromBody, Required] BaseItemDto request)
     {
         var item = _libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId());
         if (item is null)
         {
             return NotFound();
+        }
+
+        var people = request.People?.Select(x => new PersonInfo
+        {
+            Name = x.Name,
+            Role = x.Role,
+            Type = x.Type
+        }).ToList();
+
+        if (_providerManager.IsMetadataFileReadOnly(item))
+        {
+            // Nobody else may see an edit that is not allowed
+            var copy = _libraryManager.RetrieveItem(item.Id);
+            var getContradictions = _providerManager.PrepareReadOnlyCheck(copy);
+            await UpdateItem(request, copy, false).ConfigureAwait(false);
+            if (getContradictions(people) is { Count: > 0 } contradictions)
+            {
+                return Conflict(string.Format(CultureInfo.CurrentCulture, _localizationManager.GetLocalizedString("NfoReadOnlyEdit"), string.Join(", ", contradictions)));
+            }
         }
 
         var newLockData = request.LockData ?? false;
@@ -94,16 +116,9 @@ public class ItemUpdateController : BaseJellyfinApiController
             item is Folder parent && (item is Series or Season || isLockedChanged) ? [item, .. parent.GetRecursiveChildren()] : [item]);
 
         // Do this first so that metadata savers can pull the updates from the database.
-        if (request.People is not null)
+        if (people is not null)
         {
-            _libraryManager.UpdatePeople(
-                item,
-                request.People.Select(x => new PersonInfo
-                {
-                    Name = x.Name,
-                    Role = x.Role,
-                    Type = x.Type
-                }).ToList());
+            _libraryManager.UpdatePeople(item, people);
         }
 
         await UpdateItem(request, item).ConfigureAwait(false);
@@ -242,7 +257,7 @@ public class ItemUpdateController : BaseJellyfinApiController
         return NoContent();
     }
 
-    internal async Task UpdateItem(BaseItemDto request, BaseItem item)
+    internal async Task UpdateItem(BaseItemDto request, BaseItem item, bool includeChildren = true)
     {
         item.Name = request.Name;
         item.ForcedSortName = request.ForcedSortName;
@@ -320,7 +335,11 @@ public class ItemUpdateController : BaseJellyfinApiController
             addedTags = [];
         }
 
-        if (item is Series rseries)
+        if (!includeChildren)
+        {
+            // Only a copy
+        }
+        else if (item is Series rseries)
         {
             foreach (var season in rseries.Children.OfType<Season>())
             {

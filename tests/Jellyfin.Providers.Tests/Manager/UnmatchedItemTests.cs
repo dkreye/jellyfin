@@ -24,7 +24,6 @@ public class UnmatchedItemTests
             Genres = ["Drama"],
             Tags = ["online", "topic-Hunde"],
             Edition = "Director's Cut",
-            IsLocked = true,
             Ratings = [new ItemRating { Source = "imdb", Value = 5 }, new ItemRating { Source = ItemRating.NfoSource, Value = 9 }],
             CollectionName = "Online"
         };
@@ -38,7 +37,6 @@ public class UnmatchedItemTests
         Assert.Empty(movie.Genres);
         Assert.Equal(["topic-Hunde"], movie.Tags);
         Assert.Equal("Director's Cut", movie.Edition);
-        Assert.False(movie.IsLocked);
         Assert.Equal(9, Assert.Single(movie.Ratings).Value);
         Assert.Empty(movie.ProviderIds);
         Assert.Null(movie.CollectionName);

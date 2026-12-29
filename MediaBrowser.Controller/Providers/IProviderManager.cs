@@ -208,6 +208,20 @@ namespace MediaBrowser.Controller.Providers
         Func<Task> PrepareMetadataFileEdit(IEnumerable<BaseItem> items);
 
         /// <summary>
+        /// Checks whether an item has a metadata file that is read, but cannot be written. Such an item cannot get other ids.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>Whether there is such a file.</returns>
+        bool IsMetadataFileReadOnly(BaseItem item);
+
+        /// <summary>
+        /// Notes the metadata of an item before an edit, to check whether the edit contradicts a metadata file that cannot be written.
+        /// </summary>
+        /// <param name="item">The item, a copy that is not stored.</param>
+        /// <returns>The function that gets the entries that would contradict, to call with the edited people, or null for the stored ones, once the copy is edited.</returns>
+        Func<IReadOnlyList<PersonInfo>, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item);
+
+        /// <summary>
         /// Replaces the entries that describe the title in the existing metadata file of an item that was identified.
         /// </summary>
         /// <param name="item">The item.</param>
@@ -223,12 +237,12 @@ namespace MediaBrowser.Controller.Providers
         bool HasWritableMetadataFile(BaseItem item);
 
         /// <summary>
-        /// Adds the ids to the metadata file of an item that it does not have yet, if the file may be written.
+        /// Adds the ids and the other entries that describe the title to the metadata file of an item, if it does not have them yet and may be written.
         /// </summary>
         /// <param name="item">The item.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
-        Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
+        Task AddMissingToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
         /// Asks the online databases for the collection of the current match of a movie.
@@ -259,13 +273,30 @@ namespace MediaBrowser.Controller.Providers
 
         /// <summary>
         /// Removes the match of a movie, series or collection with online databases, also from its metadata file.
-        /// None is asked again until the item is identified.
+        /// The item gets locked, so none is asked again until it is identified or unlocked.
         /// </summary>
         /// <param name="item">The item.</param>
         /// <param name="removeLocalImages">Whether to also delete the images next to the media.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
         Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Unlocks a movie, series or collection, also in its metadata file. That of a series includes its seasons and episodes.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task UnlockAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Removes a match of a movie or series whose ids its metadata file does not have, and refreshes the item as one that was never matched.
+        /// Neither that file nor images next to the media or in the output folder are deleted.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task RemoveMatchAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the metadata options.

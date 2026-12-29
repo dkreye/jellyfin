@@ -639,14 +639,16 @@ namespace MediaBrowser.Controller.Entities
         public IReadOnlyList<ItemRating> Ratings { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether a user said that no online database has this item, so none is asked.
+        /// Gets a value indicating whether the item stays without a match: it is locked and has no id of an online database.
         /// </summary>
-        public bool IsUnmatched { get; set; }
+        [JsonIgnore]
+        public bool IsUnmatched => IsLocked && !this.HasMatch();
 
         /// <summary>
-        /// Gets or sets a value indicating whether the NFO said so when it was read last. Deleting it there frees the item.
+        /// Gets or sets the modification time of the NFO whose content the item has. 0 if there was none, null if it is not known.
         /// </summary>
-        public bool IsUnmatchedInNfo { get; set; }
+        /// <value>The ticks in UTC.</value>
+        public long? NfoTicks { get; set; }
 
         /// <summary>
         /// Gets the "userrating" of the NFO. Null when there is none.

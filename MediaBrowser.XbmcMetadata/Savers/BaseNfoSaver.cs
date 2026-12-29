@@ -42,7 +42,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
             "plot",
             "customrating",
             "lockdata",
-            "nomatch",
             "dateadded",
             "title",
             "rating",
@@ -237,6 +236,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
                 await SaveToFileAsync(memoryStream, path, cancellationToken).ConfigureAwait(false);
             }
+
+            item.NfoTicks = GetTicks(path);
         }
 
         /// <inheritdoc />
@@ -260,18 +261,27 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => ChangeFileAsync(item, nfo => NfoUpdater.Update(nfo, previous, GetContent(item), idKeys), cancellationToken);
 
         /// <inheritdoc />
-        public Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken)
-            => ChangeFileAsync(item, nfo => NfoUpdater.AddMissingIds(nfo, GetContent(item)), cancellationToken);
+        public IReadOnlyList<string> GetContradictions(BaseItem item, XElement previous, XElement current)
+            => GetExistingPath(item) is { } path ? NfoUpdater.GetContradictions(File.ReadAllText(OutputFolder.GetReadPath(path)), previous, current) : [];
 
         /// <inheritdoc />
-        public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
-            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), isUnmatched, idKeys), cancellationToken);
+        public Task AddMissingAsync(BaseItem item, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.AddMissing(nfo, GetContent(item)), cancellationToken);
+
+        /// <inheritdoc />
+        public Task RemoveMatchAsync(BaseItem item, XElement? match, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), idKeys), cancellationToken);
 
         /// <inheritdoc />
         public bool HasWritableFile(BaseItem item)
         {
-            var path = GetExistingPath(item);
-            return path is not null && (IsWritable(path) || OutputFolder.GetPath(path) is not null);
+            if (GetExistingPath(item) is not { } path)
+            {
+                return false;
+            }
+
+            var readPath = OutputFolder.GetReadPath(path);
+            return IsWritable(readPath) || (!OutputFolder.Contains(readPath) && OutputFolder.IsWritable());
         }
 
         /// <inheritdoc />
@@ -290,7 +300,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 await ChangeFileAsync(
                     item,
                     nfo => NfoUpdater.AddSet(nfo, GetRootElementName(item), GetSet(name, null), online.Select(i => GetSet(i.Name, i.TmdbId))),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    isItemUpToDate: false).ConfigureAwait(false);
                 return false;
             }
 
@@ -342,7 +353,14 @@ namespace MediaBrowser.XbmcMetadata.Savers
         private string? GetExistingPath(BaseItem item)
             => GetReadPaths(item).FirstOrDefault(i => File.Exists(OutputFolder.GetReadPath(i)));
 
-        private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken)
+        private static long GetTicks(string path)
+        {
+            var file = new FileInfo(path);
+            return (file.ResolveLinkTarget(true) ?? file).LastWriteTimeUtc.Ticks;
+        }
+
+        // If the item does not have the change yet, the next scan has to read the file
+        private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken, bool isItemUpToDate = true)
         {
             var originalPath = GetExistingPath(item);
             if (originalPath is null)
@@ -351,6 +369,9 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             var path = OutputFolder.GetReadPath(originalPath);
+
+            // Somebody else may have changed the file since it was read
+            isItemUpToDate &= item.NfoTicks == GetTicks(path);
             var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             var preamble = Encoding.UTF8.GetPreamble();
             var hasPreamble = bytes.AsSpan().StartsWith(preamble);
@@ -388,6 +409,10 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             await SaveToFileAsync(stream, path, cancellationToken).ConfigureAwait(false);
+            if (isItemUpToDate)
+            {
+                item.NfoTicks = GetTicks(path);
+            }
         }
 
         private async Task SaveToFileAsync(Stream stream, string path, CancellationToken cancellationToken)
@@ -672,11 +697,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             writer.WriteElementString("lockdata", item.IsLocked.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
-
-            if (item.IsUnmatched)
-            {
-                writer.WriteElementString("nomatch", "true");
-            }
 
             if (item.LockedFields.Length > 0)
             {

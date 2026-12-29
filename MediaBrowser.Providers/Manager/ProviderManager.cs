@@ -443,11 +443,6 @@ namespace MediaBrowser.Providers.Manager
                 return false;
             }
 
-            if (provider is IRemoteImageProvider && UnmatchedItem.IsUnmatched(item))
-            {
-                return false;
-            }
-
             // Extras have no identity of their own in an online database, so remote artwork for them
             // is always some other item's. Local and dynamic providers still apply, so an extra can
             // keep an embedded thumbnail or an extracted frame.
@@ -807,7 +802,7 @@ namespace MediaBrowser.Providers.Manager
             var edits = new List<(Guid ItemId, IMetadataFileUpdater Saver, XElement Content)>();
             foreach (var item in items)
             {
-                foreach (var saver in GetMetadataFileUpdaters(item))
+                foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
                 {
                     try
                     {
@@ -833,6 +828,33 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
+        public bool IsMetadataFileReadOnly(BaseItem item)
+            => GetReadOnlyFiles(item).Any();
+
+        /// <inheritdoc/>
+        public Func<IReadOnlyList<PersonInfo>?, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item)
+        {
+            var files = GetReadOnlyFiles(item).Select(i => (Saver: i, Content: i.GetContent(item))).ToList();
+            return people => files.SelectMany(i => i.Saver.GetContradictions(item, i.Content, i.Saver.GetContent(item, people))).Distinct().ToList();
+        }
+
+        private IEnumerable<IMetadataFileUpdater> GetReadOnlyFiles(BaseItem item)
+        {
+            if (!item.IsFileProtocol)
+            {
+                return [];
+            }
+
+            // One that is not saved cannot be changed either, but one that is not read does not matter
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            return _savers.OfType<IMetadataFileUpdater>()
+                .Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, true)
+                    && !libraryOptions.DisabledLocalMetadataReaders.Contains(i.Name, StringComparison.OrdinalIgnoreCase)
+                    && i.HasFileToKeep(item)
+                    && !(i.HasWritableFile(item) && IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, false)));
+        }
+
+        /// <inheritdoc/>
         public async Task UpdateIdentifiedMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
         {
             foreach (var saver in GetMetadataFileUpdaters(item))
@@ -846,17 +868,17 @@ namespace MediaBrowser.Providers.Manager
             => GetMetadataFileUpdaters(item).Any(i => i.HasWritableFile(item));
 
         /// <inheritdoc/>
-        public async Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
+        public async Task AddMissingToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
         {
             foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
             {
-                await ChangeMetadataFileAsync(item, saver, () => saver.AddMissingIdsAsync(item, cancellationToken)).ConfigureAwait(false);
+                await ChangeMetadataFileAsync(item, saver, () => saver.AddMissingAsync(item, cancellationToken)).ConfigureAwait(false);
             }
         }
 
         /// <inheritdoc/>
         public async Task<OnlineCollection?> GetOnlineCollectionAsync(BaseItem item, CancellationToken cancellationToken)
-            => item is Movie && UnmatchedItem.HasMatch(item) && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
+            => item is Movie && item.HasMatch() && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
                 ? OnlineCollection.Get(match.Item)
                 : null;
 
@@ -923,11 +945,7 @@ namespace MediaBrowser.Providers.Manager
         /// <inheritdoc/>
         public async Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken)
         {
-            var items = new List<BaseItem> { item };
-            if (item is Series series)
-            {
-                items.AddRange(series.GetRecursiveChildren(i => i is Season or Episode));
-            }
+            var items = GetItemsOfMatch(item);
 
             // Needs the ids, so before any item is changed
             var fileChanges = new List<Func<Task>>();
@@ -950,7 +968,7 @@ namespace MediaBrowser.Providers.Manager
                         saver,
                         async () =>
                         {
-                            await saver.RemoveMatchAsync(current, content, ReferenceEquals(current, item), idKeys, cancellationToken).ConfigureAwait(false);
+                            await saver.RemoveMatchAsync(current, content, idKeys, cancellationToken).ConfigureAwait(false);
                             if (collection is not null)
                             {
                                 await saver.ReplaceCollectionAsync(current, collection, null, cancellationToken).ConfigureAwait(false);
@@ -964,8 +982,44 @@ namespace MediaBrowser.Providers.Manager
                 await change().ConfigureAwait(false);
             }
 
-            item.IsUnmatched = true;
-            item.IsUnmatchedInNfo = false;
+            // Nobody looks up a locked item
+            await SetLockAsync(items, true, cancellationToken).ConfigureAwait(false);
+            await ResetAsync(item, items, i => RemoveMatchedImages(i, true, removeLocalImages), cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public Task UnlockAsync(BaseItem item, CancellationToken cancellationToken)
+            => SetLockAsync(GetItemsOfMatch(item), false, cancellationToken);
+
+        private async Task SetLockAsync(List<BaseItem> items, bool isLocked, CancellationToken cancellationToken)
+        {
+            var updateMetadataFiles = PrepareMetadataFileEdit(items);
+            foreach (var item in items)
+            {
+                item.IsLocked = isLocked;
+                await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+            }
+
+            await updateMetadataFiles().ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public Task RemoveMatchAsync(BaseItem item, CancellationToken cancellationToken)
+            => ResetAsync(item, GetItemsOfMatch(item), i => RemoveMatchedImages(i, false, false), cancellationToken);
+
+        private static List<BaseItem> GetItemsOfMatch(BaseItem item)
+        {
+            var items = new List<BaseItem> { item };
+            if (item is Series series)
+            {
+                items.AddRange(series.GetRecursiveChildren(i => i is Season or Episode));
+            }
+
+            return items;
+        }
+
+        private async Task ResetAsync(BaseItem item, List<BaseItem> items, Action<BaseItem> removeImages, CancellationToken cancellationToken)
+        {
             foreach (var current in items)
             {
                 if (current is Episode { IsVirtualItem: true })
@@ -976,7 +1030,7 @@ namespace MediaBrowser.Providers.Manager
                 }
 
                 UnmatchedItem.Reset(current, _libraryManager, GetSeasonName);
-                RemoveMatchedImages(current, removeLocalImages);
+                removeImages(current);
                 if (current.SupportsPeople && !current.LockedFields.Contains(MetadataField.Cast))
                 {
                     await _libraryManager.UpdatePeopleAsync(current, [], cancellationToken).ConfigureAwait(false);
@@ -1039,12 +1093,13 @@ namespace MediaBrowser.Providers.Manager
                 { } number => string.Format(CultureInfo.InvariantCulture, BaseItem.LocalizationManager.GetServerLocalizedString("NameSeasonNumber"), number)
             };
 
-        private void RemoveMatchedImages(BaseItem item, bool includeLocal)
+        // Nobody knows who put an image into the output folder, so only a user may remove those
+        private void RemoveMatchedImages(BaseItem item, bool includeOutputFolder, bool includeLocal)
         {
             // Those of a collection are all in the folder of the server
             var metadataPath = item.GetInternalMetadataPath();
             var images = item.ImageInfos
-                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal) || OutputFolder.Contains(i.Path))
+                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal) || (includeOutputFolder && OutputFolder.Contains(i.Path)))
                 .ToList();
             foreach (var path in images.Where(i => i.IsLocalFile).Select(i => i.Path))
             {
@@ -1091,7 +1146,13 @@ namespace MediaBrowser.Providers.Manager
             try
             {
                 _libraryMonitor.ReportFileSystemChangeBeginning(path);
+                var nfoTicks = item.NfoTicks;
                 await change().ConfigureAwait(false);
+                if (item.NfoTicks != nfoTicks)
+                {
+                    // The item was stored before
+                    await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataImport, CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

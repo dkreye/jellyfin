@@ -61,8 +61,12 @@ public sealed class OutputFolderTests : IDisposable
             await File.ReadAllTextAsync(_outputPath, Token));
         Assert.Equal(_outputPath, OutputFolder.GetReadPath(_path));
 
+        File.SetAttributes(_outputPath, FileAttributes.ReadOnly);
+        Assert.False(saver.HasWritableFile(movie));
+
         File.Delete(_outputPath);
         Assert.Equal(_path, OutputFolder.GetReadPath(_path));
+        Assert.True(saver.HasWritableFile(movie));
     }
 
     [Fact]

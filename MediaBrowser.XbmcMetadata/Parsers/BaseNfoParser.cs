@@ -408,9 +408,11 @@ namespace MediaBrowser.XbmcMetadata.Parsers
 
                         if (!string.IsNullOrWhiteSpace(val))
                         {
-                            item.ProductionLocations = val.Split('/')
-                                .Select(i => i.Trim())
+                            // There may be several entries
+                            item.ProductionLocations = item.ProductionLocations
+                                .Concat(val.Split('/').Select(i => i.Trim()))
                                 .Where(i => !string.IsNullOrWhiteSpace(i))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
                                 .ToArray();
                         }
 
@@ -440,10 +442,8 @@ namespace MediaBrowser.XbmcMetadata.Parsers
 
                     break;
                 case "lockdata":
-                    item.IsLocked = string.Equals(reader.ReadElementContentAsString(), "true", StringComparison.OrdinalIgnoreCase);
-                    break;
-                case "nomatch":
-                    item.IsUnmatched = string.Equals(reader.ReadElementContentAsString().Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                    item.IsLocked = string.Equals(reader.ReadElementContentAsString().Trim(), "true", StringComparison.OrdinalIgnoreCase);
+                    itemResult.IsUnlocked = !item.IsLocked;
                     break;
                 case "studio":
                     var studio = reader.ReadNormalizedString();

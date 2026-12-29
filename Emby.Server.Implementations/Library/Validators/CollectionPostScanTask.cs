@@ -319,11 +319,6 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataEdit, cancellationToken).ConfigureAwait(false);
         }
 
-        if (boxSet.IsUnmatched)
-        {
-            return;
-        }
-
         var currentId = boxSet.GetProviderId(MetadataProvider.Tmdb);
         var tmdbId = source.TmdbId;
         if (string.Equals(currentId ?? string.Empty, tmdbId ?? string.Empty, StringComparison.Ordinal))

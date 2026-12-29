@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Xml;
 using System.Xml.Linq;
 using MediaBrowser.Controller.Collections;
@@ -50,9 +51,21 @@ public class NfoUpdaterTests
     [Theory]
     [InlineData("<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
     [InlineData("<movie>\n  <title>Eigener</title>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>2</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
-    [InlineData("<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
-    public void AddMissingIds_KeepsTheRest(string nfo, string expected)
-        => Assert.Equal(expected, NfoUpdater.AddMissingIds(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
+    [InlineData("<movie><name>Film</name><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><name>Film</name><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
+    public void AddMissing_Ids_KeepsTheRest(string nfo, string expected)
+        => Assert.Equal(expected, NfoUpdater.AddMissing(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
+
+    [Theory]
+    [InlineData("<plot/>", "<plot>Neu</plot>", "<plot>Neu</plot>")]
+    [InlineData("<plot>Alt</plot>", "<plot>Neu</plot><tagline>Neu</tagline>", "<plot>Alt</plot><tagline>Neu</tagline>")]
+    [InlineData("<actor><name>A</name></actor>", "<actor><name>A</name><role>R</role></actor><actor><name>B</name></actor>", "<actor><name>A</name></actor>")]
+    [InlineData("<plot>Alt</plot>", "<actor><name>A</name><role>R</role></actor>", "<plot>Alt</plot><actor><name>A</name><role>R</role></actor>")]
+    [InlineData("<tag>a</tag><tag>b</tag><!--1--><mpaa>12</mpaa>", "<tag>B</tag><tag>c</tag>", "<tag>a</tag><tag>b</tag><!--1--><tag>c</tag><mpaa>12</mpaa>")]
+    [InlineData("<country>USA / Kanada</country>", "<country>Kanada</country><country>USA</country>", "<country>USA / Kanada</country>")]
+    [InlineData("<ratings><rating name=\"imdb\"><value>5</value></rating></ratings>", "<rating>7</rating><criticrating>80</criticrating>", "<ratings><rating name=\"imdb\"><value>5</value></rating></ratings><criticrating>80</criticrating>")]
+    [InlineData("<aired>2001-01-01</aired>", "<premiered>2001-01-01</premiered><releasedate>2001-01-01</releasedate><lockdata>false</lockdata><outline>x</outline><art/>", "<aired>2001-01-01</aired>")]
+    public void AddMissing_OnlyWhatTheNfoDoesNotHave(string nfo, string current, string expected)
+        => Assert.Equal("<movie>" + expected + "</movie>", NfoUpdater.AddMissing("<movie>" + nfo + "</movie>", Parse(current)));
 
     [Fact]
     public void AddSet_FollowsTheOthers()
@@ -76,7 +89,7 @@ public class NfoUpdaterTests
     {
         var result = NfoUpdater.AddSet("<movie><title>Film</title><set/></movie>", "movie", GetSet("Studio"), [GetSet("Online"), GetSet("Studio")]);
 
-        Assert.Equal("<movie><title>Film</title><set /><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
+        Assert.Equal("<movie><title>Film</title><set/><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
     }
 
     [Theory]
@@ -97,6 +110,57 @@ public class NfoUpdaterTests
         var result = NfoUpdater.Update(nfo, Parse("<title>Falsch</title>"), Parse("<title>Richtig</title>"));
 
         Assert.Equal(nfo.Replace("<title>Falsch</title>", "<title>Richtig</title>", StringComparison.Ordinal), result);
+    }
+
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public void Edit_Plot_EverythingElseIsTheSame(string lineBreak)
+    {
+        var nfo = """
+            <?xml version='1.0' encoding="UTF-8"?>
+            <movie>
+              <title >Tom &amp; &quot;Jerry&quot;&#160;> 1</title >
+              <plot><![CDATA[🎬 Director's Cut (1999)
+
+            Er & <sie>.]]></plot><!--added-->
+              <!-- a hoc --><tagline/><set/>
+              <eigenes a='1'  b = "2" />
+            TAB<tag>flag-NoGerman</tag><!--added--><tag><![CDATA[x]]></tag>
+
+              <fileinfo>
+                <streamdetails><video/></streamdetails>
+              </fileinfo>
+              <userrating>8</userrating>
+            </movie>
+
+            """.Replace("TAB", "\t", StringComparison.Ordinal).ReplaceLineEndings(lineBreak);
+        var previous = new XElement("movie", new XElement("plot", "🎬 Director's Cut (1999)\n\nEr & <sie>."));
+        var current = new XElement("movie", new XElement("plot", "🎬 Director's Cut (1999)\n\nEr & <er>."));
+
+        Assert.Equal(nfo.Replace("Er & <sie>.", "Er & <er>.", StringComparison.Ordinal), NfoUpdater.Update(nfo, previous, current));
+        Assert.Equal(
+            nfo.Replace("  <userrating>", "  <tmdbid>5</tmdbid>" + lineBreak + "  <userrating>", StringComparison.Ordinal),
+            NfoUpdater.AddMissing(nfo, Parse("<tmdbid>5</tmdbid>")));
+    }
+
+    [Theory]
+    [InlineData("a,b", "a,b,c", "<tag>a</tag><!--1-->\n  <tag>b</tag> <!--2-->\n  <tag>c</tag>\n  ")]
+    [InlineData("a,b", "a", "<tag>a</tag><!--1-->\n  ")]
+    [InlineData("a,b", "b", "<tag>b</tag> <!--2-->\n  ")]
+    [InlineData("a,b", "c", "<tag>c</tag><!--1-->\n  ")]
+    [InlineData("a,b", "", "")]
+    public void Edit_CommentsStayWithTheirEntry(string before, string after, string expected)
+    {
+        const string Tags = "<tag>a</tag><!--1-->\n  <tag>b</tag> <!--2-->\n  ";
+        const string Around = "<movie>\n  <title>Film</title><!--0-->\n  {0}<!-- Sammlungen -->\n  <set>S</set><!--3-->\n  <userrating>8</userrating>\n</movie>\n";
+
+        Assert.Equal(
+            Around.Replace("{0}", expected, StringComparison.Ordinal),
+            NfoUpdater.Update(Around.Replace("{0}", Tags, StringComparison.Ordinal), ParseTags(before), ParseTags(after)));
+
+        static XElement ParseTags(string tags)
+            => new("movie", tags.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(i => new XElement("tag", i)));
     }
 
     [Fact]
@@ -199,7 +263,7 @@ public class NfoUpdaterTests
         // One genre and the actor are those of the match, the plot was written by hand. Title and collections always stay
         var match = Parse("<title>Falsch</title><plot>Online</plot><genre>Krimi</genre><tag>online</tag><actor><name>Anna</name><role>Eva</role><type>Actor</type><sortorder>0</sortorder></actor><set><name>Favoriten</name></set>");
 
-        var nfo = NfoUpdater.RemoveMatch(Nfo + "\nhttps://www.themoviedb.org/movie/1\n", match, "movie", true);
+        var nfo = NfoUpdater.RemoveMatch(Nfo + "\nhttps://www.themoviedb.org/movie/1\n", match, "movie");
         var result = Root(nfo);
 
         Assert.Equal("Falsch", Assert.Single(result.Elements("title")).Value);
@@ -214,7 +278,6 @@ public class NfoUpdaterTests
         Assert.Equal("Kinofassung", Assert.Single(result.Elements("edition")).Value);
         Assert.Equal("9", Assert.Single(result.Elements("userrating")).Value);
         Assert.Equal("bleibt", Assert.Single(result.Elements("eigenes")).Value);
-        Assert.Equal("true", Assert.Single(result.Elements("nomatch")).Value);
         Assert.Contains("<!-- meine Sammlungen -->", nfo, StringComparison.Ordinal);
         Assert.DoesNotContain("themoviedb", nfo, StringComparison.Ordinal);
     }
@@ -223,7 +286,7 @@ public class NfoUpdaterTests
     public void RemoveMatch_MatchUnknown_OnlyIds()
         => Assert.Equal(
             "<episodedetails>\n  <title>Folge</title>\n</episodedetails>",
-            NfoUpdater.RemoveMatch("<episodedetails>\n  <title>Folge</title>\n  <uniqueid type=\"tvdb\">5</uniqueid>\n</episodedetails>", null, "episodedetails", false));
+            NfoUpdater.RemoveMatch("<episodedetails>\n  <title>Folge</title>\n  <uniqueid type=\"tvdb\">5</uniqueid>\n</episodedetails>", null, "episodedetails"));
 
     [Fact]
     public void IdsOfPlugins_AreRemoved()
@@ -232,17 +295,26 @@ public class NfoUpdaterTests
 
         Assert.Equal(
             "<movie>\n  <title>Alt</title>\n  <eigeneid>7</eigeneid>\n</movie>",
-            NfoUpdater.RemoveMatch(Before, null, "movie", false, ["ThePornDB"]));
+            NfoUpdater.RemoveMatch(Before, null, "movie", ["ThePornDB"]));
         Assert.Equal(
             "<movie>\n  <title>Neu</title>\n  <eigeneid>7</eigeneid>\n</movie>",
             NfoUpdater.Update(Before, null, Parse("<title>Neu</title>"), ["ThePornDB"]));
     }
 
-    [Fact]
-    public void Identified_IsNoLongerUnmatched()
+    [Theory]
+    [InlineData("<plot>Neu</plot>", "")]
+    [InlineData("<title>Neu</title>", "title")]
+    [InlineData("", "title")]
+    [InlineData("<title>Alt</title><rating>7</rating>", "rating")]
+    [InlineData("<title>Alt</title><tmdbid>5</tmdbid>", "tmdbid")]
+    [InlineData("<title>Alt</title><genre>Drama</genre><outline>Neu</outline>", "")]
+    public void GetContradictions_OnlyEntriesOfTheNfoAndIds(string current, string expected)
         => Assert.Equal(
-            "<movie>\n  <title>Neu</title>\n</movie>",
-            NfoUpdater.Update("<movie>\n  <title>Alt</title>\n  <nomatch>true</nomatch>\n</movie>", null, Parse("<title>Neu</title>")));
+            expected,
+            string.Join(',', NfoUpdater.GetContradictions(
+                "<movie><title>Alt</title><genre/><ratings><rating name=\"imdb\"><value>5</value></rating></ratings></movie>",
+                Parse("<title>Alt</title>"),
+                Parse(current.Contains("plot", StringComparison.Ordinal) ? "<title>Alt</title>" + current : current))));
 
     [Fact]
     public void SeveralEpisodes_AreRejected()

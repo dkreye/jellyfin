@@ -231,19 +231,21 @@ public class ItemLookupController : BaseJellyfinApiController
     }
 
     /// <summary>
-    /// Removes the match of a movie, series or collection with online databases. None is asked again until the item is identified.
+    /// Removes the match of a movie, series or collection with online databases and locks it, so none is asked again.
     /// </summary>
     /// <param name="itemId">Item id.</param>
     /// <param name="removeLocalImages">Optional. Whether to also delete the images next to the media. Default: False.</param>
     /// <response code="204">Match removed.</response>
     /// <response code="400">Items of this type cannot be identified.</response>
     /// <response code="404">Item not found.</response>
+    /// <response code="409">The item is locked or its NFO cannot be written.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Items/{itemId}/Unmatch")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> UnmatchItem([FromRoute, Required] Guid itemId, [FromQuery] bool removeLocalImages = false)
     {
         var item = _libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId());
@@ -263,6 +265,11 @@ public class ItemLookupController : BaseJellyfinApiController
             return NoContent();
         }
 
+        if (GetObstacle(item) is { } obstacle)
+        {
+            return Conflict(obstacle);
+        }
+
         _logger.LogInformation("Removing the match of item {ItemId}-{ItemName}: {@ProviderIds}", item.Id, item.Name, item.ProviderIds);
         await _providerManager.UnmatchAsync(item, removeLocalImages, CancellationToken.None).ConfigureAwait(false);
 
@@ -277,6 +284,7 @@ public class ItemLookupController : BaseJellyfinApiController
     /// <param name="replaceAllImages">Optional. Whether or not to replace all images. Default: True.</param>
     /// <response code="204">Item metadata refreshed.</response>
     /// <response code="404">Item not found.</response>
+    /// <response code="409">The item is locked or its NFO cannot be written.</response>
     /// <returns>
     /// A <see cref="Task" /> that represents the asynchronous operation to get the remote search results.
     /// The task result contains an <see cref="NoContentResult"/>.
@@ -285,6 +293,7 @@ public class ItemLookupController : BaseJellyfinApiController
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> ApplySearchCriteria(
         [FromRoute, Required] Guid itemId,
         [FromBody, Required] RemoteSearchResult searchResult,
@@ -296,18 +305,27 @@ public class ItemLookupController : BaseJellyfinApiController
             return NotFound();
         }
 
+        if (GetObstacle(item) is { } obstacle)
+        {
+            return Conflict(obstacle);
+        }
+
         _logger.LogInformation(
             "Setting provider id's to item {ItemId}-{ItemName}: {@ProviderIds}",
             item.Id,
             item.Name,
             searchResult.ProviderIds);
 
+        if (item.IsLocked)
+        {
+            await _providerManager.UnlockAsync(item, CancellationToken.None).ConfigureAwait(false);
+        }
+
         // Needs the former ids
         var formerCollection = await _providerManager.GetOnlineCollectionAsync(item, CancellationToken.None).ConfigureAwait(false);
 
         // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.SetProviderIds(searchResult.ProviderIds);
-        item.IsUnmatched = false;
         item.ForcedSortName = null;
         await _providerManager.RefreshFullItem(
             item,
@@ -325,4 +343,10 @@ public class ItemLookupController : BaseJellyfinApiController
 
         return NoContent();
     }
+
+    // The NFO decides which ids an item has, so without it no other ones can be assigned. A lock protects a match, not the lack of one.
+    private string? GetObstacle(BaseItem item)
+        => item.IsLocked && !item.IsUnmatched ? BaseItem.LocalizationManager.GetLocalizedString("MatchLocked")
+            : _providerManager.IsMetadataFileReadOnly(item) ? BaseItem.LocalizationManager.GetLocalizedString("NfoReadOnlyMatch")
+            : null;
 }
