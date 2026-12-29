@@ -524,6 +524,10 @@ namespace MediaBrowser.Controller.Entities
                 itemsArray);
         }
 
+        private static bool ContainsText(string[] values, string text)
+            => string.IsNullOrWhiteSpace(text)
+                || values.Any(i => i.GetCleanValue().Contains(text.GetCleanValue(), StringComparison.Ordinal));
+
         private static bool Filter(
             BaseItem item,
             User user,
@@ -664,6 +668,36 @@ namespace MediaBrowser.Controller.Entities
 
             if (query.IsMatched.HasValue
                 && query.IsMatched.Value != item.ProviderIds.Any(i => !string.IsNullOrEmpty(i.Value) && !string.Equals(i.Key, nameof(MetadataProvider.TmdbCollection), StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
+
+            var edition = (item as IHasEdition)?.Edition;
+            if ((query.HasEdition.HasValue && query.HasEdition.Value == string.IsNullOrEmpty(edition))
+                || (!string.IsNullOrWhiteSpace(query.EditionContains)
+                    && edition?.Contains(query.EditionContains.Trim(), StringComparison.OrdinalIgnoreCase) != true))
+            {
+                return false;
+            }
+
+            if (query.HasStudio.HasValue && query.HasStudio.Value != item.Studios.Any(i => !string.IsNullOrEmpty(i)))
+            {
+                return false;
+            }
+
+            if (!ContainsText(item.Tags, query.TagContains) || !ContainsText(item.Studios, query.StudioContains))
+            {
+                return false;
+            }
+
+            if (query.OverviewContains?.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)
+                .All(i => item.Overview?.Contains(i, StringComparison.OrdinalIgnoreCase) == true) == false)
+            {
+                return false;
+            }
+
+            if (query.HasMultipleVersions.HasValue
+                && query.HasMultipleVersions.Value != (item is Video { MediaSourceCount: > 1 }))
             {
                 return false;
             }

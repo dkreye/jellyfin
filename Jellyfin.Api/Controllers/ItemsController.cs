@@ -172,6 +172,15 @@ public class ItemsController : BaseJellyfinApiController
     /// <param name="minNfoRating">Optional filter by the lowest "userrating" of the NFO, 0-10.</param>
     /// <param name="maxNfoRating">Optional filter by the highest "userrating" of the NFO, 0-10.</param>
     /// <param name="isMatched">Optional filter by items that have an id of any online database, also one of a plugin, or none.</param>
+    /// <param name="hasMultipleVersions">Optional filter by items with several versions, or a single one. A series counts if one of its episodes does.</param>
+    /// <param name="resolutions">Optional filter by the resolution of the best version, comma delimited: 480, 576, 720, 1080, 2160. Each one reaches up to the next, 480 includes everything smaller.</param>
+    /// <param name="dynamicRanges">Optional filter by the dynamic range of any version, comma delimited: SDR, HDR10, HDR10Plus, HLG, DolbyVision.</param>
+    /// <param name="hasEdition">Optional filter by movies and series with an edition, or none.</param>
+    /// <param name="editionContains">Optional filter by a text the edition contains, in upper or lower case.</param>
+    /// <param name="tagContains">Optional filter by a text one of the tags contains, regardless of case and accents.</param>
+    /// <param name="hasStudio">Optional filter by items with a studio, or none.</param>
+    /// <param name="studioContains">Optional filter by a text one of the studios contains, regardless of case and accents.</param>
+    /// <param name="overviewContains">Optional filter by words the overview contains, in upper or lower case and in any order.</param>
     /// <returns>A <see cref="QueryResult{BaseItemDto}"/> with the items.</returns>
     [HttpGet("Items")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -268,7 +277,16 @@ public class ItemsController : BaseJellyfinApiController
         [FromQuery] double? maxUserRating = null,
         [FromQuery] double? minNfoRating = null,
         [FromQuery] double? maxNfoRating = null,
-        [FromQuery] bool? isMatched = null)
+        [FromQuery] bool? isMatched = null,
+        [FromQuery] bool? hasMultipleVersions = null,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] int[]? resolutions = null,
+        [FromQuery, ModelBinder(typeof(CommaDelimitedCollectionModelBinder))] DynamicRange[]? dynamicRanges = null,
+        [FromQuery] bool? hasEdition = null,
+        [FromQuery] string? editionContains = null,
+        [FromQuery] string? tagContains = null,
+        [FromQuery] bool? hasStudio = null,
+        [FromQuery] string? studioContains = null,
+        [FromQuery] string? overviewContains = null)
     {
         var isApiKey = User.GetIsApiKey();
         // if api key is used (auth.IsApiKey == true), then `user` will be null throughout this method
@@ -465,6 +483,15 @@ public class ItemsController : BaseJellyfinApiController
             MinNfoRating = minNfoRating,
             MaxNfoRating = maxNfoRating,
             IsMatched = isMatched,
+            HasMultipleVersions = hasMultipleVersions,
+            Resolutions = resolutions ?? [],
+            DynamicRanges = dynamicRanges ?? [],
+            HasEdition = hasEdition,
+            EditionContains = editionContains,
+            TagContains = tagContains,
+            HasStudio = hasStudio,
+            StudioContains = studioContains,
+            OverviewContains = overviewContains,
             ParentId = parentId ?? Guid.Empty,
             IndexNumber = indexNumber,
             ParentIndexNumber = parentIndexNumber,

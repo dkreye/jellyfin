@@ -128,6 +128,15 @@ namespace MediaBrowser.Controller.Entities
             || HasImdbId.HasValue
             || HasTmdbId.HasValue
             || IsMatched.HasValue
+            || HasMultipleVersions.HasValue
+            || Resolutions.Count > 0
+            || DynamicRanges.Count > 0
+            || HasEdition.HasValue
+            || !string.IsNullOrWhiteSpace(EditionContains)
+            || !string.IsNullOrWhiteSpace(TagContains)
+            || HasStudio.HasValue
+            || !string.IsNullOrWhiteSpace(StudioContains)
+            || !string.IsNullOrWhiteSpace(OverviewContains)
             || HasTvdbId.HasValue
             || HasOverview.HasValue
             || HasOfficialRating.HasValue
@@ -274,6 +283,52 @@ namespace MediaBrowser.Controller.Entities
         /// Gets or sets a value indicating whether the items must have an id of any online database, also one of a plugin, or none.
         /// </summary>
         public bool? IsMatched { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the items must have several versions, a series for one of its episodes, or a single one.
+        /// </summary>
+        public bool? HasMultipleVersions { get; set; }
+
+        /// <summary>
+        /// Gets or sets the resolutions, of which the best version of the items must have one: 480, 576, 720, 1080 or 2160.
+        /// Each one reaches up to the next, 480 includes everything smaller.
+        /// </summary>
+        public IReadOnlyList<int> Resolutions { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets the dynamic ranges, of which one of the versions of the items must have one.
+        /// </summary>
+        public IReadOnlyList<DynamicRange> DynamicRanges { get; set; } = [];
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the items must have an edition, or none.
+        /// </summary>
+        public bool? HasEdition { get; set; }
+
+        /// <summary>
+        /// Gets or sets a text the edition of the items must contain, in upper or lower case.
+        /// </summary>
+        public string? EditionContains { get; set; }
+
+        /// <summary>
+        /// Gets or sets a text one of the tags of the items must contain, regardless of case and accents.
+        /// </summary>
+        public string? TagContains { get; set; }
+
+        /// <summary>
+        /// Gets or sets a value indicating whether the items must have a studio, or none.
+        /// </summary>
+        public bool? HasStudio { get; set; }
+
+        /// <summary>
+        /// Gets or sets a text one of the studios of the items must contain, regardless of case and accents.
+        /// </summary>
+        public string? StudioContains { get; set; }
+
+        /// <summary>
+        /// Gets or sets words the overview of the items must contain, in upper or lower case and in any order.
+        /// </summary>
+        public string? OverviewContains { get; set; }
 
         public bool? HasOfficialRating { get; set; }
 
