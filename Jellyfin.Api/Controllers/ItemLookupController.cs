@@ -302,6 +302,9 @@ public class ItemLookupController : BaseJellyfinApiController
             item.Name,
             searchResult.ProviderIds);
 
+        // Needs the former ids
+        var formerCollection = await _providerManager.GetOnlineCollectionAsync(item, CancellationToken.None).ConfigureAwait(false);
+
         // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.SetProviderIds(searchResult.ProviderIds);
         item.IsUnmatched = false;
@@ -315,6 +318,7 @@ public class ItemLookupController : BaseJellyfinApiController
                 ReplaceAllMetadata = true,
                 ReplaceAllImages = replaceAllImages,
                 SearchResult = searchResult,
+                FormerCollection = formerCollection,
                 RemoveOldMetadata = true
             },
             CancellationToken.None).ConfigureAwait(false);

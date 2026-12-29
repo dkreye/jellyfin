@@ -19,6 +19,7 @@ using Jellyfin.Extensions.Json;
 using MediaBrowser.Common.Net;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.BaseItemManager;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -862,6 +863,21 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
+        public async Task<OnlineCollection?> GetOnlineCollectionAsync(BaseItem item, CancellationToken cancellationToken)
+            => item is Movie && UnmatchedItem.HasMatch(item) && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
+                ? OnlineCollection.Get(match.Item)
+                : null;
+
+        /// <inheritdoc/>
+        public async Task ReplaceCollectionInMetadataFileAsync(BaseItem item, OnlineCollection? former, OnlineCollection? current, CancellationToken cancellationToken)
+        {
+            foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
+            {
+                await ChangeMetadataFileAsync(item, saver, () => saver.ReplaceCollectionAsync(item, former, current, cancellationToken)).ConfigureAwait(false);
+            }
+        }
+
+        /// <inheritdoc/>
         public async Task AddCollectionToMetadataFilesAsync(IEnumerable<BaseItem> items, string name, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -875,7 +891,7 @@ namespace MediaBrowser.Providers.Manager
 
             foreach (var item in items)
             {
-                if (!item.IsFileProtocol || item is not IHasNfoCollections collections || (collections.CollectionNames ?? []).Contains(name))
+                if (!item.IsFileProtocol || item is not IHasNfoCollections collections || (collections.CollectionNames ?? []).Contains(name, StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -933,13 +949,21 @@ namespace MediaBrowser.Providers.Manager
 
                 var idKeys = GetIdKeys(current);
                 var match = await GetOnlineMetadataAsync(current, cancellationToken).ConfigureAwait(false);
+                var collection = match is null ? null : OnlineCollection.Get(match.Value.Item);
                 foreach (var saver in savers)
                 {
                     var content = GetMatchContent(saver, match);
                     fileChanges.Add(() => ChangeMetadataFileAsync(
                         current,
                         saver,
-                        () => saver.RemoveMatchAsync(current, content, ReferenceEquals(current, item), idKeys, cancellationToken)));
+                        async () =>
+                        {
+                            await saver.RemoveMatchAsync(current, content, ReferenceEquals(current, item), idKeys, cancellationToken).ConfigureAwait(false);
+                            if (collection is not null)
+                            {
+                                await saver.ReplaceCollectionAsync(current, collection, null, cancellationToken).ConfigureAwait(false);
+                            }
+                        }));
                 }
             }
 

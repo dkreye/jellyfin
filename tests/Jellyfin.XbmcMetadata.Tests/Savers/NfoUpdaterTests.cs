@@ -1,6 +1,7 @@
 using System;
 using System.Xml;
 using System.Xml.Linq;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.XbmcMetadata.Savers;
 using Xunit;
 
@@ -83,6 +84,15 @@ public class NfoUpdaterTests
 
         Assert.Equal("<movie><title>Film</title><set /><set><name>Online</name></set><set><name>Studio</name></set></movie>", result);
     }
+
+    [Theory]
+    [InlineData("<movie><set><name>Falsch</name></set><set><name>Favoriten</name></set></movie>", "<movie><set><name>Favoriten</name></set><set><name>Studio</name></set></movie>")]
+    [InlineData("<movie><set tmdbcolid=\"5\">Anders</set></movie>", "<movie><set><name>Studio</name></set></movie>")]
+    [InlineData("<movie><set tmdbcolid=\"7\"><name>Studio</name></set><set><name>STUDIO</name></set></movie>", "<movie><set tmdbcolid=\"7\"><name>Studio</name></set></movie>")]
+    [InlineData("<movie>\n  <title>Film</title>\n</movie>\n", "<movie>\n  <title>Film</title>\n  <set>\n    <name>Studio</name>\n  </set>\n</movie>\n")]
+    [InlineData("<movie><set><name>Falsch</name><name>Andere</name></set><set/><set>Studio</set></movie>", "<movie><set><name>Falsch</name><name>Andere</name></set><set/><set>Studio</set></movie>")]
+    public void ReplaceSet_OnlyThatOfTheFormerMatch(string nfo, string expected)
+        => Assert.Equal(expected, NfoUpdater.ReplaceSet(nfo, "movie", new OnlineCollection("falsch", "5"), GetSet("Studio")));
 
     private static XElement GetSet(string name) => new("set", new XElement("name", name));
 

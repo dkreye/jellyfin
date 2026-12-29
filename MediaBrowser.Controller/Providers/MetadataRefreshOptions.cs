@@ -5,6 +5,7 @@
 using System;
 using System.Linq;
 using Jellyfin.Extensions;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Model.Providers;
 
@@ -32,6 +33,7 @@ namespace MediaBrowser.Controller.Providers
             RegenerateTrickplay = copy.RegenerateTrickplay;
             ReplaceImages = copy.ReplaceImages;
             SearchResult = copy.SearchResult;
+            FormerCollection = copy.FormerCollection;
             RemoveOldMetadata = copy.RemoveOldMetadata;
 
             if (copy.RefreshPaths is not null && copy.RefreshPaths.Length > 0)
@@ -57,6 +59,11 @@ namespace MediaBrowser.Controller.Providers
         public MetadataRefreshMode MetadataRefreshMode { get; set; }
 
         public RemoteSearchResult SearchResult { get; set; }
+
+        /// <summary>
+        /// Gets or sets the collection of the match that <see cref="SearchResult"/> replaces.
+        /// </summary>
+        public OnlineCollection FormerCollection { get; set; }
 
         public string[] RefreshPaths { get; set; }
 

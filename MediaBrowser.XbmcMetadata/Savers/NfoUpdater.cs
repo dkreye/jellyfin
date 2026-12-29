@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using MediaBrowser.Controller.Collections;
 
 namespace MediaBrowser.XbmcMetadata.Savers;
 
@@ -212,7 +213,7 @@ internal sealed class NfoUpdater
 
         var name = GetSetNames(set).Single();
         var existing = updater._root.Elements("set").Where(i => GetSetNames(i).Any(j => j.Length > 0)).ToList();
-        if (existing.SelectMany(GetSetNames).Contains(name))
+        if (existing.SelectMany(GetSetNames).Contains(name, StringComparer.OrdinalIgnoreCase))
         {
             return nfo;
         }
@@ -223,11 +224,69 @@ internal sealed class NfoUpdater
         }
         else
         {
-            updater.Append([.. onlineSets.Where(i => !GetSetNames(i).Contains(name)), set]);
+            updater.Append([.. onlineSets.Where(i => !GetSetNames(i).Contains(name, StringComparer.OrdinalIgnoreCase)), set]);
         }
 
         return Write(document, xml) + tail;
     }
+
+    /// <summary>
+    /// Replaces the collection of a former match. Entries that name the same collection are made one.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="rootName">The name of the root element.</param>
+    /// <param name="former">The collection to remove, or null.</param>
+    /// <param name="current">The entry to add if the NFO does not name the collection yet, or null.</param>
+    /// <returns>The new content.</returns>
+    /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
+    public static string ReplaceSet(string nfo, string rootName, OnlineCollection? former, XElement? current)
+    {
+        var (xml, tail) = Split(nfo, rootName);
+        var document = Load(xml);
+        var updater = new NfoUpdater(document.Root!, null);
+
+        // Most have one name, those with several are left alone
+        var sets = updater._root.Elements("set").Where(i => GetSetNames(i).Count(j => j.Length > 0) == 1).ToList();
+        var removed = former is null ? [] : sets.Where(i => former.IsSame(GetSetName(i), GetTmdbId(i))).ToList();
+        foreach (var group in sets.Except(removed).GroupBy(GetSetName, StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            // The one with the id says more
+            var kept = group.FirstOrDefault(i => GetTmdbId(i) is not null) ?? group.First();
+            removed.AddRange(group.Where(i => i != kept && (GetTmdbId(i) is null || GetTmdbId(i) == GetTmdbId(kept))));
+        }
+
+        var isAdded = current is not null
+            && !updater._root.Elements("set")
+                .Except(removed)
+                .Any(i => GetSetNames(i).Contains(GetSetName(current), StringComparer.OrdinalIgnoreCase)
+                    || (GetTmdbId(current) is { } id && string.Equals(GetTmdbId(i), id, StringComparison.Ordinal)));
+        if (!isAdded && removed.Count == 0)
+        {
+            return nfo;
+        }
+
+        if (isAdded)
+        {
+            if (updater._root.Elements("set").LastOrDefault(i => GetSetNames(i).Any(j => j.Length > 0)) is { } last)
+            {
+                updater.InsertAfter(last, [current!]);
+            }
+            else
+            {
+                updater.Append([current!]);
+            }
+        }
+
+        removed.ForEach(Remove);
+
+        return Write(document, xml) + tail;
+    }
+
+    private static string GetSetName(XElement set)
+        => GetSetNames(set).First(i => i.Length > 0);
+
+    private static string? GetTmdbId(XElement set)
+        => set.Attribute("tmdbcolid")?.Value.Trim() is { Length: > 0 } id ? id : null;
 
     private static IEnumerable<string> GetSetNames(XElement set)
         => (set.HasElements ? set.Elements("name") : [set]).Select(i => i.Value.Trim());

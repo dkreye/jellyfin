@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
@@ -91,7 +92,7 @@ namespace MediaBrowser.Controller.Entities.Movies
         /// <summary>
         /// Gets the collections to write to the NFO, where they count as named by hand from then on.
         /// </summary>
-        /// <param name="includeOnline">Whether to write the collection of TMDb if the NFO names none.</param>
+        /// <param name="includeOnline">Whether to write the collection of TMDb if the NFO names none. That of a plugin always is.</param>
         /// <returns>The names of the collections with their TMDb id, null where unknown.</returns>
         public IReadOnlyList<(string Name, string TmdbId)> GetCollectionsForNfo(bool includeOnline)
         {
@@ -100,8 +101,8 @@ namespace MediaBrowser.Controller.Entities.Movies
                 return IHasNfoCollections.Get(this);
             }
 
-            return includeOnline && !string.IsNullOrEmpty(CollectionName)
-                ? [(CollectionName, this.GetProviderId(MetadataProvider.TmdbCollection))]
+            return OnlineCollection.Get(this) is { } collection && (includeOnline || collection.IsFromPlugin)
+                ? [(collection.Name, collection.TmdbId)]
                 : [];
         }
 

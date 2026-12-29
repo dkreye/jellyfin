@@ -8,6 +8,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Events;
+using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Model.Configuration;
@@ -236,6 +237,24 @@ namespace MediaBrowser.Controller.Providers
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
         Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Asks the online databases for the collection of the current match of a movie.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The collection, or null if there is none.</returns>
+        Task<OnlineCollection> GetOnlineCollectionAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Replaces the collection of a former match in the metadata file of an item, if the file may be written.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="former">The collection to remove, or null.</param>
+        /// <param name="current">The collection to add, or null.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task ReplaceCollectionInMetadataFileAsync(BaseItem item, OnlineCollection former, OnlineCollection current, CancellationToken cancellationToken);
 
         /// <summary>
         /// Adds a collection to the metadata files of its items, in libraries that save them.

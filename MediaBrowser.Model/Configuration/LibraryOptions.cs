@@ -26,6 +26,7 @@ namespace MediaBrowser.Model.Configuration
             AllowEmbeddedSubtitles = EmbeddedSubtitleOptions.AllowAll;
 
             AutomaticallyAddToCollection = false;
+            MinCollectionSize = 2;
             EnablePhotos = true;
             SaveSubtitlesWithMedia = true;
             SaveLyricsWithMedia = false;
@@ -132,6 +133,11 @@ namespace MediaBrowser.Model.Configuration
         public string[] DelimiterWhitelist { get; set; }
 
         public bool AutomaticallyAddToCollection { get; set; }
+
+        /// <summary>
+        /// Gets or sets how many items a collection needs that an NFO or an online database names. Smaller ones are deleted.
+        /// </summary>
+        public int MinCollectionSize { get; set; }
 
         public EmbeddedSubtitleOptions AllowEmbeddedSubtitles { get; set; }
 

@@ -42,6 +42,9 @@ public interface IHasNfoCollections
             return;
         }
 
+        // The same collection, however it is written
+        name = item.CollectionNames.FirstOrDefault(i => string.Equals(i, name, StringComparison.OrdinalIgnoreCase)) ?? name;
+
         item.CollectionTmdbIds ??= [];
         tmdbId = tmdbId?.Trim();
         if (tmdbId is not null && ProviderIdsExtensions.IsValidProviderId(nameof(MetadataProvider.TmdbCollection), tmdbId))
@@ -73,7 +76,7 @@ public interface IHasNfoCollections
         }
 
         var previousNames = item.CollectionNames ?? [];
-        item.FormerCollectionNames = (item.FormerCollectionNames ?? []).Union(previousNames).Except(nfoItem.CollectionNames ?? []).ToArray();
+        item.FormerCollectionNames = (item.FormerCollectionNames ?? []).Union(previousNames).Except(nfoItem.CollectionNames ?? [], StringComparer.OrdinalIgnoreCase).ToArray();
 
         if (previousNames.Length > 0)
         {
