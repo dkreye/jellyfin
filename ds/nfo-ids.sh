@@ -44,13 +44,15 @@ add_ids() {
     }' "$1"
 }
 
+# Titel aus Links (NAME.link) liegen für Jellyfin außerhalb von MEDIA_JELLYFIN, ihre NFO ist die des Ziels
 items() {
   api "$SERVER/Items?recursive=true&includeItemTypes=Movie,Series&enableImages=false&fields=Path,ProviderIds&sortBy=SortName&isMatched=$1" \
-    | jq -r ".Items[] | select(.Path // \"\" | test(\"\\\\.link/\") | not) | $2"
+    | jq -r --arg media "$MEDIA_JELLYFIN/" ".Items[] | select(.Path // \"\" | startswith(\$media)) | $2"
 }
 
 new=$(mktemp)
 trap 'rm -f "$new"' EXIT
+found=0
 missing=0
 
 while IFS=$'\t' read -r type path ids; do
@@ -61,6 +63,7 @@ while IFS=$'\t' read -r type path ids; do
     continue
   fi
 
+  found=$((found + 1))
   if [[ "$type" == Series ]]; then
     root=tvshow; files=("$path/tvshow.nfo")
   elif [[ -d "$path" ]]; then
@@ -91,7 +94,11 @@ done < <(items true '
   | join("\t")')
 
 if [[ $missing -gt 0 ]]; then
-  echo "$missing Pfade gibt es auf der DiskStation nicht, zum Beispiel $example. Stimmen MEDIA_JELLYFIN und MEDIA_DS?" >&2
+  echo "$missing Titel gibt es auf der DiskStation nicht, zum Beispiel $example" >&2
+fi
+if [[ $found -eq 0 ]]; then
+  echo "Keine zugeordneten Titel gefunden. Stimmen MEDIA_JELLYFIN und MEDIA_DS?" >&2
+  exit 1
 fi
 
 if [[ $# -gt 0 ]]; then
