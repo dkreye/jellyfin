@@ -203,6 +203,11 @@ namespace MediaBrowser.Controller.Entities
 
         public bool? IsResumable { get; set; }
 
+        /// <summary>
+        /// Gets or sets a value indicating whether a query for <see cref="IsResumable"/> leaves out what the user hid from "Continue Watching".
+        /// </summary>
+        public bool ExcludeHiddenFromResume { get; set; }
+
         public bool? IncludeItemsByName { get; set; }
 
         public MediaType[] MediaTypes { get; set; }
