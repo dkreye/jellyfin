@@ -165,7 +165,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 ContentType = mediaType,
                 IndexNumber = video.IndexNumber,
                 Language = language,
-                MediaPath = video.Path,
+                MediaPath = BaseItem.FileSystem.GetContentPath(video.Path),
                 Name = video.Name,
                 ParentIndexNumber = video.ParentIndexNumber,
                 ProductionYear = video.ProductionYear,

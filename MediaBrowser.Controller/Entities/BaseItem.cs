@@ -1247,7 +1247,7 @@ namespace MediaBrowser.Controller.Entities
             ArgumentNullException.ThrowIfNull(item);
 
             var protocol = item.PathProtocol;
-            var itemPath = item.Path;
+            var itemPath = protocol == MediaProtocol.File ? FileSystem?.GetContentPath(item.Path) ?? item.Path : item.Path;
 
             var info = new MediaSourceInfo
             {

@@ -629,7 +629,7 @@ namespace Emby.Server.Implementations.Library
 
         private void DeleteItemPath(BaseItem item, bool isRequiredForDelete, FileSystemMetadata fileSystemInfo)
         {
-            if (Directory.Exists(fileSystemInfo.FullName) || File.Exists(fileSystemInfo.FullName))
+            if (Directory.Exists(fileSystemInfo.FullName) || File.Exists(fileSystemInfo.FullName) || _fileSystem.FileExists(fileSystemInfo.FullName))
             {
                 try
                 {
@@ -640,7 +640,12 @@ namespace Emby.Server.Implementations.Library
                         fileSystemInfo.FullName,
                         item.Id);
 
-                    if (fileSystemInfo.IsDirectory)
+                    if (_fileSystem.DeleteLink(fileSystemInfo.FullName))
+                    {
+                        // Whatever it stands for is kept
+                        _logger.LogInformation("Only deleted the link {Path}", fileSystemInfo.FullName);
+                    }
+                    else if (fileSystemInfo.IsDirectory)
                     {
                         Directory.Delete(fileSystemInfo.FullName, true);
                     }
