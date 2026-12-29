@@ -79,7 +79,7 @@ public class KeyframeExtractionScheduledTask : IScheduledTask
                 cancellationToken.ThrowIfCancellationRequested();
 
                 // Only local files supported
-                var path = video.Path;
+                var path = BaseItem.FileSystem.GetContentPath(video.Path);
                 if (File.Exists(path))
                 {
                     foreach (var extractor in _keyframeExtractors)

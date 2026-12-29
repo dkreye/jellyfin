@@ -122,6 +122,8 @@ public class LibraryController : BaseJellyfinApiController
         var filePath = item.Path;
         if (item.IsFileProtocol)
         {
+            filePath = BaseItem.FileSystem.GetContentPath(filePath);
+
             // PhysicalFile does not work well with symlinks at the moment.
             var resolved = FileSystemHelper.ResolveLinkTarget(filePath, returnFinalTarget: true);
             if (resolved is not null && resolved.Exists)
@@ -709,6 +711,8 @@ public class LibraryController : BaseJellyfinApiController
         var filePath = item.Path;
         if (item.IsFileProtocol)
         {
+            filePath = BaseItem.FileSystem.GetContentPath(filePath);
+
             // PhysicalFile does not work well with symlinks at the moment.
             var resolved = FileSystemHelper.ResolveLinkTarget(filePath, returnFinalTarget: true);
             if (resolved is not null && resolved.Exists)

@@ -485,6 +485,11 @@ namespace MediaBrowser.MediaEncoding.Encoder
                 prefix = "bluray";
             }
 
+            if (mediaSource.Protocol == MediaProtocol.File)
+            {
+                inputFile = _fileSystem.GetContentPath(inputFile) ?? inputFile;
+            }
+
             return EncodingUtils.GetInputArgument(prefix, new[] { inputFile }, mediaSource.Protocol);
         }
 

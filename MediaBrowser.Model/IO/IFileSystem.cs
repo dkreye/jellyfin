@@ -136,6 +136,20 @@ namespace MediaBrowser.Model.IO
         bool IsPathFile(string path);
 
         /// <summary>
+        /// Gets the file that has the content of a file in a library. It is another one if there only is a link to it.
+        /// </summary>
+        /// <param name="path">The path in the library.</param>
+        /// <returns>The path to read the content from.</returns>
+        string GetContentPath(string path);
+
+        /// <summary>
+        /// Deletes the link a file or folder in a library comes from. The content is kept.
+        /// </summary>
+        /// <param name="path">The path in the library.</param>
+        /// <returns>Whether it came from a link.</returns>
+        bool DeleteLink(string path);
+
+        /// <summary>
         /// Deletes the file.
         /// </summary>
         /// <param name="path">The path.</param>

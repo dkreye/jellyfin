@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
@@ -90,7 +89,7 @@ public class MediaSegmentExtractionTask : IScheduledTask
 
                 var item = baseItems[i];
                 // Only local files supported
-                if (item.IsFileProtocol && File.Exists(item.Path))
+                if (item.IsFileProtocol && BaseItem.FileSystem.FileExists(item.Path))
                 {
                     var libraryOptions = _libraryManager.GetLibraryOptions(item);
                     await _mediaSegmentManager.RunSegmentPluginProviders(item, libraryOptions, false, cancellationToken).ConfigureAwait(false);

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security;
 using Jellyfin.Extensions;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller;
 using MediaBrowser.Controller.IO;
 using MediaBrowser.Model.IO;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,7 @@ namespace Emby.Server.Implementations.IO
         private readonly ILogger<ManagedFileSystem> _logger;
         private readonly List<IShortcutHandler> _shortcutHandlers;
         private readonly string _tempPath;
+        private readonly MediaLinks _links;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ManagedFileSystem"/> class.
@@ -44,6 +46,7 @@ namespace Emby.Server.Implementations.IO
         {
             _logger = logger;
             _tempPath = applicationPaths.TempDirectory;
+            _links = new MediaLinks(logger, Path.Join(applicationPaths.DataPath, "links"), (applicationPaths as IServerApplicationPaths)?.DefaultUserViewsPath);
             _shortcutHandlers = shortcutHandlers.ToList();
         }
 
@@ -184,6 +187,11 @@ namespace Emby.Server.Implementations.IO
         /// <see cref="FileSystemMetadata.IsDirectory"/> property will be set to true and all other properties will reflect the properties of the directory.</remarks>
         public virtual FileSystemMetadata GetFileSystemInfo(string path)
         {
+            if (GetContentPath(path) is var contentPath && contentPath != path)
+            {
+                return GetLinkedFile(path, contentPath);
+            }
+
             // Take a guess to try and avoid two file system hits, but we'll double-check by calling Exists
             if (Path.HasExtension(path))
             {
@@ -218,10 +226,20 @@ namespace Emby.Server.Implementations.IO
         /// <see cref="FileSystemMetadata.IsDirectory"/> property and the <see cref="FileSystemMetadata.Exists"/> property will both be set to false.</para>
         /// <para>For automatic handling of files <b>and</b> directories, use <see cref="GetFileSystemInfo"/>.</para></remarks>
         public virtual FileSystemMetadata GetFileInfo(string path)
-        {
-            var fileInfo = new FileInfo(path);
+            => GetLinkedFile(path, GetContentPath(path));
 
-            return GetFileSystemMetadata(fileInfo);
+        // Everything but the path is that of the target
+        private FileSystemMetadata GetLinkedFile(string path, string contentPath)
+        {
+            var result = GetFileSystemMetadata(new FileInfo(contentPath));
+            if (contentPath != path)
+            {
+                result.FullName = path;
+                result.Name = Path.GetFileName(path);
+                result.Extension = Path.GetExtension(path);
+            }
+
+            return result;
         }
 
         /// <summary>
@@ -542,6 +560,14 @@ namespace Emby.Server.Implementations.IO
         }
 
         /// <inheritdoc />
+        public virtual string GetContentPath(string path)
+            => _links.GetContentPath(path);
+
+        /// <inheritdoc />
+        public virtual bool DeleteLink(string path)
+            => _links.Delete(path);
+
+        /// <inheritdoc />
         public virtual void DeleteFile(string path)
         {
             SetAttributes(path, false, false);
@@ -643,7 +669,19 @@ namespace Emby.Server.Implementations.IO
 
         private IEnumerable<FileSystemMetadata> ToMetadata(IEnumerable<FileSystemInfo> infos)
         {
-            return infos.Select(GetFileSystemMetadata);
+            foreach (var info in infos)
+            {
+                if (info is DirectoryInfo || !MediaLinks.IsLink(info.Name))
+                {
+                    yield return GetFileSystemMetadata(info);
+                }
+                else if (_links.Resolve(info.FullName) is { } link)
+                {
+                    yield return link.Target is DirectoryInfo
+                        ? GetFileSystemMetadata(new DirectoryInfo(link.Path))
+                        : GetLinkedFile(link.Path, link.Target.FullName);
+                }
+            }
         }
 
         /// <inheritdoc />
@@ -712,7 +750,7 @@ namespace Emby.Server.Implementations.IO
         /// <inheritdoc />
         public virtual bool FileExists(string path)
         {
-            return File.Exists(path);
+            return File.Exists(path) || GetContentPath(path) != path;
         }
 
         private EnumerationOptions GetEnumerationOptions(bool recursive)
