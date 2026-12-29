@@ -78,6 +78,38 @@ public sealed partial class BaseItemRepository
             .Where(bound)
             .Select(v => v.PrimaryVersionId!.Value);
 
+    private static Expression<Func<BaseItemEntity, bool>> OverviewContains(string word)
+        => e => e.Overview != null && e.Overview.ToLower().Contains(word);
+
+    private static IQueryable<BaseItemEntity> WhereItemValueContains(JellyfinDbContext context, IQueryable<BaseItemEntity> baseQuery, ItemValueType type, string text)
+    {
+        // Nothing remains of a text of special characters only
+        var cleanText = text.GetCleanValue();
+        var itemIds = context.ItemValuesMap
+            .Where(f => f.ItemValue.Type == type && (cleanText.Length > 0 ? f.ItemValue.CleanValue.Contains(cleanText) : f.ItemValue.Value.Contains(text)))
+            .Select(f => f.ItemId);
+        return baseQuery.Where(e => itemIds.Contains(e.Id));
+    }
+
+    // The best version decides, and every item belongs to one resolution. The width counts as well, because most movies have
+    // less than the full height. The bounds are those of MediaStream.GetResolutionText; whatever is smaller counts as 480.
+    private static Expression<Func<BaseItemEntity, bool>> BuildResolutionFilter(JellyfinDbContext context, int resolution)
+    {
+        (int Resolution, int Width, int Height)[] bounds = [(480, 0, 0), (576, 960, 544), (720, 1024, 576), (1080, 1280, 962), (2160, 2560, 1440)];
+        var index = Math.Max(Array.FindLastIndex(bounds, i => i.Resolution <= resolution), 0);
+
+        var filter = IsLargerThan(bounds[index].Width, bounds[index].Height);
+        return index == bounds.Length - 1
+            ? filter
+            : filter.And(IsLargerThan(bounds[index + 1].Width, bounds[index + 1].Height).Not());
+
+        Expression<Func<BaseItemEntity, bool>> IsLargerThan(int width, int height)
+        {
+            var versions = VersionsMatchingDimension(context, v => v.Width > width || v.Height > height);
+            return e => (e.Width ?? 0) > width || (e.Height ?? 0) > height || versions.Contains(e.Id);
+        }
+    }
+
     /// <inheritdoc />
     public IQueryable<BaseItemEntity> TranslateQuery(
         IQueryable<BaseItemEntity> baseQuery,
@@ -164,6 +196,24 @@ public sealed partial class BaseItemRepository
                                     && !versions4K.Contains(lc.ChildId))
                                 || (include4K
                                     && (lc.Child!.Width >= UHDWidth || lc.Child!.Height >= UHDHeight || versions4K.Contains(lc.ChildId))))))));
+        }
+
+        if (filter.Resolutions.Count > 0)
+        {
+            var hasResolution = filter.Resolutions.Select(i => BuildResolutionFilter(context, i)).Or();
+            var leafItems = context.BaseItems.Where(e => !e.IsFolder && e.PrimaryVersionId == null).Where(hasResolution);
+            baseQuery = baseQuery.Where(IsFolderFilter.And(BuildHasDescendantFilter(context, leafItems))
+                .Or(IsFolderFilter.Not().And(hasResolution)));
+        }
+
+        if (filter.DynamicRanges.Count > 0)
+        {
+            // Any version counts, and any descendant of a folder
+            var streams = context.MediaStreamInfos.Where(filter.DynamicRanges.Select(DynamicRangeQuery.Is).Or()).Select(s => s.ItemId);
+            var versions = context.BaseItems.Where(v => v.PrimaryVersionId != null && streams.Contains(v.Id)).Select(v => v.PrimaryVersionId!.Value);
+            Expression<Func<BaseItemEntity, bool>> hasRange = e => streams.Contains(e.Id) || versions.Contains(e.Id);
+            baseQuery = baseQuery.Where(IsFolderFilter.And(BuildHasDescendantFilter(context, context.BaseItems.Where(e => !e.IsFolder).Where(hasRange)))
+                .Or(IsFolderFilter.Not().And(hasRange)));
         }
 
         // Same reasoning as the resolution filter: a dimension bound is met if any version meets it.
@@ -528,6 +578,16 @@ public sealed partial class BaseItemRepository
             baseQuery = baseQuery.Where(NfoRatingQuery.IsBetween(filter.MinNfoRating ?? 0, filter.MaxNfoRating ?? 10));
         }
 
+        if (filter.HasEdition.HasValue)
+        {
+            baseQuery = baseQuery.Where(filter.HasEdition.Value ? EditionQuery.HasAny() : EditionQuery.HasAny().Not());
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.EditionContains))
+        {
+            baseQuery = baseQuery.Where(EditionQuery.Contains(filter.EditionContains.Trim()));
+        }
+
         if (filter.IsLiked.HasValue)
         {
             var likedIds = context.UserData
@@ -690,6 +750,36 @@ public sealed partial class BaseItemRepository
             var cleanValues = excludeTags.Select(e => e.GetCleanValue()).ToArray().OneOrManyExpressionBuilder<ItemValueMap, string>(f => f.ItemValue.CleanValue);
             baseQuery = baseQuery
                     .Where(e => !e.ItemValues!.AsQueryable().Where(f => f.ItemValue.Type == ItemValueType.Tags).Any(cleanValues));
+        }
+
+        // Every word has to be in it, in any order
+        foreach (var word in filter.OverviewContains?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [])
+        {
+            baseQuery = baseQuery.Where(TextVariants.Get(word)
+                .Select(TextVariants.ToDatabaseLower)
+                .Distinct()
+                .Select(OverviewContains)
+                .Or());
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.TagContains))
+        {
+            baseQuery = WhereItemValueContains(context, baseQuery, ItemValueType.Tags, filter.TagContains);
+        }
+
+        if (filter.HasStudio.HasValue)
+        {
+            var withStudio = context.ItemValuesMap
+                .Where(f => f.ItemValue.Type == ItemValueType.Studios && f.ItemValue.Value != string.Empty)
+                .Select(f => f.ItemId);
+            baseQuery = filter.HasStudio.Value
+                ? baseQuery.Where(e => withStudio.Contains(e.Id))
+                : baseQuery.Where(e => !withStudio.Contains(e.Id));
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.StudioContains))
+        {
+            baseQuery = WhereItemValueContains(context, baseQuery, ItemValueType.Studios, filter.StudioContains);
         }
 
         if (filter.StudioIds.Length > 0)
@@ -1106,6 +1196,16 @@ public sealed partial class BaseItemRepository
             baseQuery = filter.IsMatched.Value
                 ? baseQuery.Where(e => e.Provider!.Any(f => f.ProviderId != collectionProviderName && f.ProviderValue != string.Empty))
                 : baseQuery.Where(e => !e.Provider!.Any(f => f.ProviderId != collectionProviderName && f.ProviderValue != string.Empty));
+        }
+
+        if (filter.HasMultipleVersions.HasValue)
+        {
+            // A series counts if one of its episodes does. A version in another library than the primary one is an item of its own there.
+            var primaryIds = context.BaseItems.Where(v => v.PrimaryVersionId != null).Select(v => v.PrimaryVersionId!.Value);
+            var seriesIds = context.BaseItems.Where(v => v.SeriesId != null && primaryIds.Contains(v.Id)).Select(v => v.SeriesId!.Value);
+            baseQuery = filter.HasMultipleVersions.Value
+                ? baseQuery.Where(e => e.PrimaryVersionId != null || primaryIds.Contains(e.Id) || seriesIds.Contains(e.Id))
+                : baseQuery.Where(e => e.PrimaryVersionId == null && !primaryIds.Contains(e.Id) && !seriesIds.Contains(e.Id));
         }
 
         if (filter.HasTvdbId.HasValue)

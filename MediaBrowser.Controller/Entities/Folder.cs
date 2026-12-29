@@ -1426,6 +1426,26 @@ namespace MediaBrowser.Controller.Entities
                 return false;
             }
 
+            if (request.Resolutions.Count > 0 || request.DynamicRanges.Count > 0)
+            {
+                return false;
+            }
+
+            if (request.HasEdition.HasValue
+                || request.HasStudio.HasValue
+                || !string.IsNullOrWhiteSpace(request.EditionContains)
+                || !string.IsNullOrWhiteSpace(request.TagContains)
+                || !string.IsNullOrWhiteSpace(request.StudioContains)
+                || !string.IsNullOrWhiteSpace(request.OverviewContains))
+            {
+                return false;
+            }
+
+            if (request.HasMultipleVersions.HasValue)
+            {
+                return false;
+            }
+
             if (request.HasTmdbId.HasValue)
             {
                 return false;
