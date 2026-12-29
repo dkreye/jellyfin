@@ -231,14 +231,6 @@ namespace MediaBrowser.Controller.Providers
         Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Removes the note from the metadata file of an item that no online database has it, if the file may be written.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>The task.</returns>
-        Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken);
-
-        /// <summary>
         /// Asks the online databases for the collection of the current match of a movie.
         /// </summary>
         /// <param name="item">The item.</param>

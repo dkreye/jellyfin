@@ -319,34 +319,34 @@ namespace Jellyfin.Providers.Tests.Manager
             await new TestMovieMetadataService().RefreshWithProvidersInternal(
                 new MetadataResult<Movie> { Item = item },
                 new MovieInfo { Name = item.Name },
-                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh, ReplaceAllMetadata = true },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh, ReplaceAllMetadata = true, IsAutomated = false },
                 [local.Object, remote.Object]).ConfigureAwait(true);
 
             remote.Verify(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()), Times.Never);
             Assert.True(item.IsUnmatched);
+            Assert.Equal(isNotedInNfo, item.IsUnmatchedInNfo);
             Assert.Equal("nfo overview", item.Overview);
             Assert.Empty(item.ProviderIds);
             Assert.Equal(2001, item.ProductionYear);
         }
 
         [Theory]
-        [InlineData(true, true)]
         [InlineData(true, false)]
         [InlineData(false, true)]
-        public async Task RefreshWithProviders_UnmatchedAndUserAsks_SearchesAgain(bool isNotedInNfo, bool isFound)
+        public async Task RefreshWithProviders_NoteDeletedFromNfo_SearchesAgain(bool wasNotedInNfo, bool isStillUnmatched)
         {
-            var item = new Movie { Name = "Eigener", IsUnmatched = !isNotedInNfo };
+            var item = new Movie { Name = "Eigener", IsUnmatched = true, IsUnmatchedInNfo = wasNotedInNfo };
             var online = new Movie { Name = "Online", Overview = "online" };
             online.SetProviderId(MetadataProvider.Tmdb, "1");
 
             var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
             local.Setup(p => p.Name).Returns("Local");
             local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = "Eigener", IsUnmatched = isNotedInNfo } });
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = "Eigener" } });
             var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
             remote.Setup(p => p.Name).Returns("Remote");
             remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = isFound, Item = online });
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = online });
 
             var result = await new TestMovieMetadataService().RefreshWithProvidersInternal(
                 new MetadataResult<Movie> { Item = item },
@@ -354,18 +354,15 @@ namespace Jellyfin.Providers.Tests.Manager
                 new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
                 {
                     MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
-                    ReplaceAllMetadata = true,
-                    RemoveOldMetadata = true,
                     IsAutomated = false
                 },
                 [local.Object, remote.Object]).ConfigureAwait(true);
 
-            Assert.Equal(isFound, result.IsMatchedAgain);
-            Assert.Equal(isFound, result.IsNewlyMatched);
-            Assert.Equal(!isFound, item.IsUnmatched);
-            Assert.Equal(isFound ? "1" : null, item.GetProviderId(MetadataProvider.Tmdb));
+            Assert.Equal(!isStillUnmatched, result.IsNewlyMatched);
+            Assert.Equal(isStillUnmatched, item.IsUnmatched);
+            Assert.False(item.IsUnmatchedInNfo);
+            Assert.Equal(isStillUnmatched ? null : "1", item.GetProviderId(MetadataProvider.Tmdb));
             Assert.Equal("Eigener", item.Name);
-            Assert.Equal(isFound ? "online" : null, item.Overview);
         }
 
         [Fact]

@@ -442,7 +442,7 @@ namespace MediaBrowser.XbmcMetadata.Parsers
                 case "lockdata":
                     item.IsLocked = string.Equals(reader.ReadElementContentAsString(), "true", StringComparison.OrdinalIgnoreCase);
                     break;
-                case "unmatched":
+                case "nomatch":
                     item.IsUnmatched = string.Equals(reader.ReadElementContentAsString().Trim(), "true", StringComparison.OrdinalIgnoreCase);
                     break;
                 case "studio":

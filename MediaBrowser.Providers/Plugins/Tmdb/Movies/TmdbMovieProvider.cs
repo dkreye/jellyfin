@@ -14,6 +14,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
+using MediaBrowser.Providers.Manager;
 using TMDbLib.Objects.Find;
 using TMDbLib.Objects.General;
 using TMDbLib.Objects.Search;
@@ -159,19 +160,16 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.Movies
 
             if (tmdbId <= 0 && string.IsNullOrEmpty(imdbId))
             {
-                // ParseName is required here.
-                // Caller provides the filename with extension stripped and NOT the parsed filename
-                var parsedName = _libraryManager.ParseName(info.Name);
-                var cleanedName = TmdbUtils.CleanName(parsedName.Name);
-                var searchYear = info.Year ?? parsedName.Year ?? 0;
-
-                var searchResults = await _tmdbClientManager.SearchMovieAsync(cleanedName, searchYear, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
-
-                var match = TmdbUtils.FindBestMatch(searchResults, parsedName.Name, searchYear);
-
-                if (match is not null)
+                var certainMatch = new CertainMatch(info, _libraryManager);
+                foreach (var name in certainMatch.Names)
                 {
-                    tmdbId = match.Id;
+                    var searchResults = await _tmdbClientManager.SearchMovieAsync(TmdbUtils.CleanName(name), certainMatch.Year ?? 0, info.MetadataLanguage, info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
+                    var match = certainMatch.Find(searchResults, i => [i.Title, i.OriginalTitle], i => i.ReleaseDate?.Year);
+                    if (match is not null)
+                    {
+                        tmdbId = match.Id;
+                        break;
+                    }
                 }
             }
 

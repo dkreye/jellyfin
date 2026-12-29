@@ -46,14 +46,6 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Removes the note from the existing file of an item that no online database has it.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The task.</returns>
-    Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken);
-
-    /// <summary>
     /// Removes a wrong match from the existing file of an item: all ids, and the entries that are those of the match.
     /// </summary>
     /// <param name="item">The item.</param>

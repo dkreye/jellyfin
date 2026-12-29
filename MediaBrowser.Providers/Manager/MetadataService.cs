@@ -172,7 +172,6 @@ namespace MediaBrowser.Providers.Manager
             }
 
             var isIdentified = false;
-            var hasOutdatedNote = false;
             var hasMissingIds = false;
             OnlineCollection formerCollection = null;
             OnlineCollection currentCollection = null;
@@ -202,6 +201,7 @@ namespace MediaBrowser.Providers.Manager
 
                     id.IsAutomated = refreshOptions.IsAutomated;
 
+                    var wasMatched = UnmatchedItem.HasMatch(item);
                     var hasMetadataSavers = ProviderManager.GetMetadataSavers(item, libraryOptions).Any();
                     var result = await RefreshWithProviders(metadataResult, id, refreshOptions, providers, ImageProvider, hasMetadataSavers, cancellationToken).ConfigureAwait(false);
 
@@ -209,6 +209,23 @@ namespace MediaBrowser.Providers.Manager
                     {
                         refreshOptions.ReplaceAllImages = isReplacingImages;
                         allImageProviders = ProviderManager.GetImageProviders(item, refreshOptions).ToList();
+                    }
+
+                    // A scan only reads a changed NFO, but one with its first id or without the note needs the online data now
+                    if (item is Movie or Series
+                        && refreshOptions.MetadataRefreshMode == MetadataRefreshMode.Default
+                        && !providers.OfType<IRemoteMetadataProvider>().Any()
+                        && !UnmatchedItem.IsUnmatched(item)
+                        && (wasUnmatched || (!wasMatched && UnmatchedItem.HasMatch(item))))
+                    {
+                        return await RefreshMetadata(
+                            item,
+                            new MetadataRefreshOptions(refreshOptions)
+                            {
+                                MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                                ImageRefreshMode = MetadataRefreshMode.FullRefresh
+                            },
+                            cancellationToken).ConfigureAwait(false);
                     }
 
                     // A match is the same whether a user picks it or not. Only an NFO that cannot be changed still wins. Without
@@ -236,7 +253,6 @@ namespace MediaBrowser.Providers.Manager
                             cancellationToken).ConfigureAwait(false);
                     }
 
-                    hasOutdatedNote = result.IsMatchedAgain && result.HasLocalMetadata;
                     hasMissingIds = result.HasMissingIds && hasMetadataSavers;
                     updateType |= result.UpdateType;
                     isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
@@ -324,17 +340,9 @@ namespace MediaBrowser.Providers.Manager
             {
                 await ProviderManager.UpdateIdentifiedMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
             }
-            else
+            else if (hasMissingIds)
             {
-                if (hasOutdatedNote)
-                {
-                    await ProviderManager.RemoveUnmatchedNoteAsync(item, cancellationToken).ConfigureAwait(false);
-                }
-
-                if (hasMissingIds)
-                {
-                    await ProviderManager.AddMissingIdsToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
-                }
+                await ProviderManager.AddMissingIdsToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
             }
 
             if (formerCollection is not null || currentCollection is not null)
@@ -986,30 +994,33 @@ namespace MediaBrowser.Providers.Manager
                 }
             }
 
+            if (refreshResult.HasLocalMetadata)
+            {
+                // Deleting the note frees the item. If a user said so while the NFO could not be changed, it never had one.
+                if (item.IsUnmatchedInNfo && !temp.Item.IsUnmatched)
+                {
+                    item.IsUnmatched = false;
+                }
+
+                item.IsUnmatchedInNfo = temp.Item.IsUnmatched;
+            }
+
             var hasRemoteMetadata = false;
             var wasMatched = UnmatchedItem.HasMatch(item) || UnmatchedItem.HasMatch(temp.Item);
             var localMatches = UnmatchedItem.GetMatches(temp.Item).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var isLocalLocked = temp.Item.IsLocked;
             var isUnmatched = temp.Item.IsUnmatched || UnmatchedItem.IsUnmatched(item);
-
-            // Scans leave it alone, but a user who asks for metadata wants another try
-            var isSearchedAgain = (temp.Item.IsUnmatched || item.IsUnmatched)
-                && !options.IsAutomated
-                && options.MetadataRefreshMode == MetadataRefreshMode.FullRefresh;
             if (isUnmatched)
             {
                 // Read from the path, which no provider will do again
                 temp.Item.ProductionYear ??= item.ProductionYear;
-            }
 
-            if (isUnmatched && !isSearchedAgain)
-            {
                 // An NFO that cannot be changed may still have them, and so may the path
                 temp.Item.ProviderIds.Clear();
                 item.ProviderIds.Clear();
             }
 
-            if (!isLocalLocked && (!isUnmatched || isSearchedAgain) && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
+            if (!isLocalLocked && !isUnmatched && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
             {
                 var remoteProviders = providers.OfType<IRemoteMetadataProvider<TItemType, TIdType>>();
 
@@ -1029,13 +1040,6 @@ namespace MediaBrowser.Providers.Manager
                     refreshResult.HasMissingIds = refreshResult.HasLocalMetadata
                         && hasRemoteMetadata
                         && UnmatchedItem.GetMatches(temp.Item).Any(i => !localMatches.Contains(i));
-                }
-
-                if (isSearchedAgain && UnmatchedItem.HasMatch(temp.Item))
-                {
-                    refreshResult.IsMatchedAgain = true;
-                    temp.Item.IsUnmatched = false;
-                    item.IsUnmatched = false;
                 }
 
                 refreshResult.OnlineCollection = remoteResult.OnlineCollection;

@@ -41,7 +41,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             "plot",
             "customrating",
             "lockdata",
-            "unmatched",
+            "nomatch",
             "dateadded",
             "title",
             "rating",
@@ -261,10 +261,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken)
             => ChangeFileAsync(item, nfo => NfoUpdater.AddMissingIds(nfo, GetContent(item)), cancellationToken);
-
-        /// <inheritdoc />
-        public Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken)
-            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveUnmatchedNote(nfo, GetRootElementName(item)), cancellationToken);
 
         /// <inheritdoc />
         public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
@@ -668,7 +664,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             if (item.IsUnmatched)
             {
-                writer.WriteElementString("unmatched", "true");
+                writer.WriteElementString("nomatch", "true");
             }
 
             if (item.LockedFields.Length > 0)

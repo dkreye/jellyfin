@@ -854,15 +854,6 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
-        public async Task RemoveUnmatchedNoteAsync(BaseItem item, CancellationToken cancellationToken)
-        {
-            foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
-            {
-                await ChangeMetadataFileAsync(item, saver, () => saver.RemoveUnmatchedNoteAsync(item, cancellationToken)).ConfigureAwait(false);
-            }
-        }
-
-        /// <inheritdoc/>
         public async Task<OnlineCollection?> GetOnlineCollectionAsync(BaseItem item, CancellationToken cancellationToken)
             => item is Movie && UnmatchedItem.HasMatch(item) && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
                 ? OnlineCollection.Get(match.Item)
@@ -973,6 +964,7 @@ namespace MediaBrowser.Providers.Manager
             }
 
             item.IsUnmatched = true;
+            item.IsUnmatchedInNfo = false;
             foreach (var current in items)
             {
                 if (current is Episode { IsVirtualItem: true })
