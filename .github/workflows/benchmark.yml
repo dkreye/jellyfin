@@ -18,7 +18,7 @@ jobs:
           sudo mkdir -p /b; sudo chmod 777 /b; docker run --rm -v /b:/b --entrypoint /usr/lib/jellyfin-ffmpeg/ffmpeg $PLUS -v error -f lavfi -i testsrc=d=20:s=640x360 -c:v libx264 /b/v.mkv; sudo chown -R $USER /b
           mkdir -p /b/tls; cd /b/tls; openssl req -x509 -newkey rsa:2048 -nodes -keyout s.key -out s.pem -days 3 -subj /CN=api.theporndb.net -addext subjectAltName=DNS:api.theporndb.net 2>/dev/null; cat /etc/ssl/certs/ca-certificates.crt s.pem > alle.pem; cd -
           sudo python3 bench/mock.py > /tmp/mock.log 2>&1 &
-          docker run -d --name jf -v /b:/m -e SSL_CERT_FILE=/m/tls/alle.pem --add-host api.theporndb.net:host-gateway $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
+          docker run -d --name jf -v /b:/m:rslave -e SSL_CERT_FILE=/m/tls/alle.pem --add-host api.theporndb.net:host-gateway $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
           sudo python3 bench/tpdb.py http://$(ip):8096 test || true
           wc -l /tmp/mock.log | sed 's/^/MOCK /'; head -12 /tmp/mock.log | sed 's/^/MOCK /'

@@ -12,7 +12,7 @@ class H(http.server.BaseHTTPRequestHandler):
         else:
             t='application/json'; p=u.path.strip('/').split('/')
             if len(p)==1 and p[0]=='scenes':
-                m=re.search(r'(\w\d)-(\w+)',q.get('parse',[''])[0]); r={'data':[scene(m[0])] if m else []}
+                m=re.search(r'([PQS]\d)-(\w+)',q.get('parse',[''])[0]); r={'data':[scene(m[0])] if m else []}
             elif len(p)==2 and p[0]=='scenes': r={'data':scene(p[1])}
             else: r={'data':[]}
             d=json.dumps(r).encode()
