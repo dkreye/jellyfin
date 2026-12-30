@@ -36,6 +36,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         u=urllib.parse.urlparse(s.path); q=urllib.parse.parse_qs(u.query); print(time.strftime('%H:%M:%S'),s.path[:200],flush=True)
         if u.path.startswith('/img/'): d=P; t='image/png'
+        elif u.path.startswith('/repo/'): d=open('/b'+u.path,'rb').read(); t='application/json' if u.path.endswith('.json') else 'application/zip'
         else:
             t='application/json'; p=u.path.strip('/').split('/')
             if len(p)==1 and p[0]=='scenes':
