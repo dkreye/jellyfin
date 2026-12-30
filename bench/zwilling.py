@@ -12,3 +12,8 @@ for o in ('Default','DistanceByTitle'):
     x=c('GET',f'/Plugins/{P}/Configuration'); x['OrderStyle']=o; c('POST',f'/Plugins/{P}/Configuration',x); r=such(Name='Zwilling A'); print('ZW Liste',o,[(i['Name'],i['ProviderIds'],i.get('ProductionYear')) for i in r] if isinstance(r,list) else r)
 r=such(Name='x',ProviderIds={'ThePornDB':'scenes/teenageanalsluts-A'}); print('ZW per ID',[i['Name'] for i in r])
 a=[i for i in r if 'Teenage' in i['Name']][0]; print('ZW Apply',c('POST',f'/Items/RemoteSearch/Apply/{f}?replaceAllImages=false',a)); i=c('GET',f'/Users/{U}/Items/{f}'); print('ZW danach',i['Name'],i['ProviderIds'],[s['Name'] for s in i['Studios']])
+x=c('GET',f'/Plugins/{P}/Configuration'); x['OrderStyle']='Default'; c('POST',f'/Plugins/{P}/Configuration',x)
+for k in 'ABCDEF':
+    for s in ('Analized','Teenage Anal Sluts'):
+        n=f'{s} - 2017-01-04 - - Zwilling {k} Wants Something'; r=such(Name=n); print('ZW Identifizieren',n,'->',[i['Name'] for i in r] if isinstance(r,list) else r)
+print('ZW nur Titel',[i['Name'] for i in such(Name='Zwilling A Wants Something')])
