@@ -21,7 +21,7 @@ jobs:
           docker network create n; docker run -d --name mock --network n --network-alias api.theporndb.net -v /b:/b -v $PWD/bench:/r python:3-alpine python -u /r/mock.py; sleep 3; docker logs mock
           docker run -d --name jf -v /b:/m -v /b/ro:/ro:ro -v /b/nfoout:/nfo-out -e JELLYFIN_OUTPUT_DIR=/nfo-out/aktiv -e SSL_CERT_FILE=/m/tls/alle.pem --network n $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
-          sudo apt-get install -y gawk >/dev/null 2>&1; sudo python3 bench/gleich.py http://$(ip):8096 test || true; docker logs jf 2>&1 | grep -i 'update error\|Exception' | head -5 | sed 's/^/TITLOG /'
+          sudo apt-get install -y gawk >/dev/null 2>&1; sudo python3 bench/zwilling.py http://$(ip):8096 test || true; docker logs jf 2>&1 | grep -i 'update error\|Exception' | head -5 | sed 's/^/TITLOG /'
           docker logs mock > /tmp/mock.log 2>&1; wc -l /tmp/mock.log | sed 's/^/MOCK /'; tail -12 /tmp/mock.log | sed 's/^/MOCK /'
           docker logs jf 2>&1 | grep -iE 'image|Unable to delete|cannot be' | cut -c1-230 | head -40 | sed 's/^/BLOG /'
           docker logs jf 2>&1 | grep -E "\[ERR\]|link" | cut -c1-300 | sort | uniq -c | sort -rn | head -20 | sed 's/^/LOG /'

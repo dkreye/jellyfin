@@ -41,6 +41,8 @@ class H(http.server.BaseHTTPRequestHandler):
             t='application/json'; p=u.path.strip('/').split('/')
             if len(p)==1 and p[0]=='scenes':
                 r={'data':find(q.get('parse',[''])[0],q.get('hash',[''])[0])}
+            elif len(p)==1 and p[0] in ('jav','movies'):
+                n=re.sub('[^a-z0-9]','',q.get('parse',[''])[0].lower()); r={'data':[scene(p[0]+'-fremd1','Fremd eins '+p[0],'Fremdes Studio','2017-01-04',('Wer',)),scene(p[0]+'-fremd2','Fremd zwei '+p[0],'Noch eins','2017-01-04',('Wer',))]+([scene(p[0]+'-echt','Echter Film',p[0]+' Studio','2018-05-06',('Wer',))] if 'echterfilm' in n else [])}
             elif len(p)==2 and p[1].startswith('ohne'): r={'data':scene(p[1],site='')}
             elif len(p)==2 and p[0] in ('scenes','movies','jav'): r={'data':ALL.get(p[1]) or (scene(p[1],site='Zweitstudio') if p[1].startswith('zweit') else scene(p[1]))}
             elif len(p)==2 and p[0]=='performers': r={'data':{'id':p[1],'_id':1,'name':'Crystal Rae','disambiguation':None,'Bio':'Text zur Person.','aliases':[],'face':None,'image':None,'posters':[],'extras':{'birthday':'1994-03-12','birthplace':'Prag','measurements':'34C-25-36','tattoos':'Rose','piercings':None}}}
