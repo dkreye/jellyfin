@@ -96,9 +96,11 @@ Sammlungen
 - Innerhalb einer Bibliothek zeigt eine Sammlung nur deren Titel.
 
 NFO-Dateien
-- Vorhandene NFO haben Vorrang. Geändert werden sie nur beim Bearbeiten,
-  Identifizieren, Aufheben der Zuordnung, bei einem neuen Treffer sowie
-  für fehlende IDs und Sammlungen.
+- Vorhandene NFO haben Vorrang. Geändert werden sie beim Bearbeiten,
+  Identifizieren, Aufheben der Zuordnung und bei einem neuen Treffer.
+- Ermittelt Jellyfin online Angaben, die in der NFO fehlen, trägt es sie
+  dort nach: IDs, Sammlung und alle Angaben zum Titel. Was schon darin
+  steht, bleibt. Nur Tags, Studios und Länder werden um weitere ergänzt.
 - Geändert werden nur die betroffenen Einträge. Reihenfolge, Kommentare,
   Einrückung, CDATA und unbekannte Einträge bleiben. <userrating> bleibt
   am Ende.
@@ -108,8 +110,7 @@ NFO-Dateien
   beim letzten Lesen, auch eine ältere, zum Beispiel nach rsync oder mv.
 - Jeder Scan und jede Aktualisierung übernimmt zuerst den Inhalt der NFO,
   auch bei gesperrten Titeln und Feldern. Erst danach kommen je nach
-  Variante Online-Daten dazu. Was in der NFO fehlt, darf Jellyfin
-  ergänzen, was darin steht, bleibt.
+  Variante Online-Daten dazu.
 - Lässt sich eine NFO nicht ändern (auch nicht als Kopie im
   Ausgangsordner), ändert Jellyfin nur, was nicht darin steht. Bearbeiten
   eines Eintrags der NFO, Identifizieren und Aufheben der Zuordnung werden

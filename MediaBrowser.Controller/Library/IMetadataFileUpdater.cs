@@ -47,12 +47,12 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     IReadOnlyList<string> GetContradictions(BaseItem item, XElement previous, XElement current);
 
     /// <summary>
-    /// Adds the ids to the existing file of an item that it does not have yet.
+    /// Adds the ids and the other entries that describe the title to the existing file of an item, if it does not have them yet.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
-    Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken);
+    Task AddMissingAsync(BaseItem item, CancellationToken cancellationToken);
 
     /// <summary>
     /// Removes a wrong match from the existing file of an item: all ids, and the entries that are those of the match.

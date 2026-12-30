@@ -237,12 +237,12 @@ namespace MediaBrowser.Controller.Providers
         bool HasWritableMetadataFile(BaseItem item);
 
         /// <summary>
-        /// Adds the ids to the metadata file of an item that it does not have yet, if the file may be written.
+        /// Adds the ids and the other entries that describe the title to the metadata file of an item, if it does not have them yet and may be written.
         /// </summary>
         /// <param name="item">The item.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
-        Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
+        Task AddMissingToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
         /// Asks the online databases for the collection of the current match of a movie.

@@ -172,7 +172,7 @@ namespace MediaBrowser.Providers.Manager
             }
 
             var isIdentified = false;
-            var hasMissingIds = false;
+            var isNfoCompleted = false;
             OnlineCollection formerCollection = null;
             OnlineCollection currentCollection = null;
 
@@ -266,10 +266,12 @@ namespace MediaBrowser.Providers.Manager
                             cancellationToken).ConfigureAwait(false);
                     }
 
-                    hasMissingIds = result.HasMissingIds && hasMetadataSavers;
+                    isNfoCompleted = result.CanCompleteNfo && hasMetadataSavers;
                     updateType |= result.UpdateType;
                     isIdentified = refreshOptions.SearchResult is not null && result.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
-                    if (isIdentified || result.OnlineCollection?.IsFromPlugin == true)
+                    if (isIdentified
+                        || result.OnlineCollection?.IsFromPlugin == true
+                        || (isNfoCompleted && result.OnlineCollection is not null && item is IHasNfoCollections { CollectionNames: not { Length: > 0 } }))
                     {
                         var online = result.OnlineCollection;
                         var former = isIdentified && refreshOptions.FormerCollection is { } oldMatch && online?.IsSame(oldMatch.Name, oldMatch.TmdbId) != true ? oldMatch : null;
@@ -290,7 +292,7 @@ namespace MediaBrowser.Providers.Manager
                         }
                     }
 
-                    if (isIdentified && hasMetadataSavers)
+                    if ((isIdentified && hasMetadataSavers) || isNfoCompleted)
                     {
                         SortTitle.Fill(item, ServerConfigurationManager.Configuration);
                     }
@@ -353,9 +355,9 @@ namespace MediaBrowser.Providers.Manager
             {
                 await ProviderManager.UpdateIdentifiedMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
             }
-            else if (hasMissingIds)
+            else if (isNfoCompleted)
             {
-                await ProviderManager.AddMissingIdsToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
+                await ProviderManager.AddMissingToMetadataFileAsync(item, cancellationToken).ConfigureAwait(false);
             }
 
             if (formerCollection is not null || currentCollection is not null)
@@ -1084,11 +1086,9 @@ namespace MediaBrowser.Providers.Manager
                 if (options.SearchResult is null && item is Movie or Series)
                 {
                     refreshResult.IsNewlyMatched = !wasMatched && UnmatchedItem.HasMatch(temp.Item);
-                    refreshResult.HasMissingIds = refreshResult.HasLocalMetadata
-                        && hasRemoteMetadata
-                        && UnmatchedItem.GetMatches(temp.Item).Any(i => !localMatches.Contains(i));
                 }
 
+                refreshResult.CanCompleteNfo = localResult is not null && hasRemoteMetadata;
                 refreshResult.OnlineCollection = remoteResult.OnlineCollection;
                 refreshResult.UpdateType |= remoteResult.UpdateType;
                 refreshResult.ErrorMessage = remoteResult.ErrorMessage;

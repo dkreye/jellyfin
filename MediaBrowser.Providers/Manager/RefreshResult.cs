@@ -19,9 +19,9 @@ namespace MediaBrowser.Providers.Manager
         public bool IsNewlyMatched { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether an online database was found to have an item whose NFO has no id of it.
+        /// Gets or sets a value indicating whether an online database has the item of an NFO, so the NFO may lack something.
         /// </summary>
-        public bool HasMissingIds { get; set; }
+        public bool CanCompleteNfo { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the NFO has none of the ids of the item, so that everything of that match is wrong.

@@ -266,8 +266,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => GetExistingPath(item) is { } path ? NfoUpdater.GetContradictions(File.ReadAllText(OutputFolder.GetReadPath(path)), previous, current) : [];
 
         /// <inheritdoc />
-        public Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken)
-            => ChangeFileAsync(item, nfo => NfoUpdater.AddMissingIds(nfo, GetContent(item)), cancellationToken);
+        public Task AddMissingAsync(BaseItem item, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.AddMissing(nfo, GetContent(item)), cancellationToken);
 
         /// <inheritdoc />
         public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)

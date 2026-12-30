@@ -290,7 +290,7 @@ namespace Jellyfin.Providers.Tests.Manager
 
             Assert.Equal(expected, result.IsNewlyMatched);
             Assert.True(result.HasLocalMetadata);
-            Assert.Equal(isFound, result.HasMissingIds);
+            Assert.Equal(isFound, result.CanCompleteNfo);
         }
 
         [Theory]
@@ -449,7 +449,6 @@ namespace Jellyfin.Providers.Tests.Manager
                 [local.Object, remote.Object]).ConfigureAwait(true);
 
             Assert.False(result.IsNewlyMatched);
-            Assert.False(result.HasMissingIds);
             Assert.Equal("NFO", item.Name);
             Assert.Equal(isAsked ? "Online" : null, item.Overview);
             Assert.Equal(nfoId, item.GetProviderId(MetadataProvider.Imdb));

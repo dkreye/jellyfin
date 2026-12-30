@@ -51,9 +51,21 @@ public class NfoUpdaterTests
     [Theory]
     [InlineData("<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>1</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
     [InlineData("<movie>\n  <title>Eigener</title>\n</movie>\n", "<movie>\n  <title>Eigener</title>\n  <tmdbid>2</tmdbid>\n  <theporndbid>scenes/7</theporndbid>\n</movie>\n")]
-    [InlineData("<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
-    public void AddMissingIds_KeepsTheRest(string nfo, string expected)
-        => Assert.Equal(expected, NfoUpdater.AddMissingIds(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
+    [InlineData("<movie><name>Film</name><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>", "<movie><name>Film</name><id TMDB=\"1\"/><uniqueid type=\"theporndb\">scenes/6</uniqueid></movie>")]
+    public void AddMissing_Ids_KeepsTheRest(string nfo, string expected)
+        => Assert.Equal(expected, NfoUpdater.AddMissing(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
+
+    [Theory]
+    [InlineData("<plot/>", "<plot>Neu</plot>", "<plot>Neu</plot>")]
+    [InlineData("<plot>Alt</plot>", "<plot>Neu</plot><tagline>Neu</tagline>", "<plot>Alt</plot><tagline>Neu</tagline>")]
+    [InlineData("<actor><name>A</name></actor>", "<actor><name>A</name><role>R</role></actor><actor><name>B</name></actor>", "<actor><name>A</name></actor>")]
+    [InlineData("<plot>Alt</plot>", "<actor><name>A</name><role>R</role></actor>", "<plot>Alt</plot><actor><name>A</name><role>R</role></actor>")]
+    [InlineData("<tag>a</tag><tag>b</tag><!--1--><mpaa>12</mpaa>", "<tag>B</tag><tag>c</tag>", "<tag>a</tag><tag>b</tag><!--1--><tag>c</tag><mpaa>12</mpaa>")]
+    [InlineData("<country>USA / Kanada</country>", "<country>Kanada</country><country>USA</country>", "<country>USA / Kanada</country>")]
+    [InlineData("<ratings><rating name=\"imdb\"><value>5</value></rating></ratings>", "<rating>7</rating><criticrating>80</criticrating>", "<ratings><rating name=\"imdb\"><value>5</value></rating></ratings><criticrating>80</criticrating>")]
+    [InlineData("<aired>2001-01-01</aired>", "<premiered>2001-01-01</premiered><releasedate>2001-01-01</releasedate><lockdata>false</lockdata><outline>x</outline><art/>", "<aired>2001-01-01</aired>")]
+    public void AddMissing_OnlyWhatTheNfoDoesNotHave(string nfo, string current, string expected)
+        => Assert.Equal("<movie>" + expected + "</movie>", NfoUpdater.AddMissing("<movie>" + nfo + "</movie>", Parse(current)));
 
     [Fact]
     public void AddSet_FollowsTheOthers()
@@ -129,7 +141,7 @@ public class NfoUpdaterTests
         Assert.Equal(nfo.Replace("Er & <sie>.", "Er & <er>.", StringComparison.Ordinal), NfoUpdater.Update(nfo, previous, current));
         Assert.Equal(
             nfo.Replace("  <userrating>", "  <tmdbid>5</tmdbid>" + lineBreak + "  <userrating>", StringComparison.Ordinal),
-            NfoUpdater.AddMissingIds(nfo, Parse("<tmdbid>5</tmdbid>")));
+            NfoUpdater.AddMissing(nfo, Parse("<tmdbid>5</tmdbid>")));
     }
 
     [Theory]

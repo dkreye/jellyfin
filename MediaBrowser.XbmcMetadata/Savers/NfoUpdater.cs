@@ -61,6 +61,11 @@ internal sealed partial class NfoUpdater
     private static readonly HashSet<string> _onlyExisting = new(StringComparer.Ordinal) { "outline", "episodeguide", "art" };
 
     /// <summary>
+    /// The fields whose values from several sources are all kept, so a file that has some may lack others.
+    /// </summary>
+    private static readonly HashSet<string> _lists = new(StringComparer.Ordinal) { "tag", "studio", "country" };
+
+    /// <summary>
     /// The fields nobody writes by hand, and that may have changed online since.
     /// </summary>
     private static readonly HashSet<string> _onlineFields = new(StringComparer.Ordinal)
@@ -178,34 +183,21 @@ internal sealed partial class NfoUpdater
     }
 
     /// <summary>
-    /// Adds the ids of providers an NFO has none of yet.
+    /// Adds the ids and the other entries that describe the title an NFO does not have yet. Those it has stay as they are.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>
     /// <param name="current">The entries now.</param>
     /// <returns>The new content.</returns>
     /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string AddMissingIds(string nfo, XElement current)
+    public static string AddMissing(string nfo, XElement current)
     {
         var (xml, tail) = Split(nfo, current.Name.LocalName);
         var document = Load(xml);
         var updater = new NfoUpdater(document.Root!, null);
+        updater.AddMissingFields(current);
+        updater.AddMissingIds(current);
 
-        var existing = updater._root.Elements()
-            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
-            .Select(GetProvider)
-            .Concat(updater._root.Elements("id").Attributes().Select(i => i.Name.LocalName))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // That of the collection is up to the NFO
-        var missing = GetIds(current)
-            .Where(i => !existing.Contains(i.Key) && !string.Equals(i.Key, "tmdbcollection", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(i.Value.Value))
-            .ToList();
-        foreach (var (provider, element) in missing)
-        {
-            updater.SetId(provider, element);
-        }
-
-        return missing.Count == 0 ? nfo : Write(document, xml) + tail;
+        return updater._isChanged ? Write(document, xml) + tail : nfo;
     }
 
     /// <summary>
@@ -538,6 +530,52 @@ internal sealed partial class NfoUpdater
     {
         var key = GetKey(element);
         return key[key.IndexOf('|', StringComparison.Ordinal)..];
+    }
+
+    private void AddMissingFields(XElement current)
+    {
+        var fields = GetFields(current);
+        foreach (var field in _titleFields.Where(i => !_onlyExisting.Contains(i) && fields.Contains(i)))
+        {
+            var elements = fields[field].ToList();
+            var existing = _root.Elements().Where(i => string.Equals(GetField(i), field, StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(i.Value)).ToList();
+            if (existing.Count == 0)
+            {
+                // The list may have it as well
+                if (field is not ("rating" or "criticrating") || !_root.Elements("ratings").Elements("rating").Any(i => IsCriticRating(i) == (field == "criticrating")))
+                {
+                    _isChanged = true;
+                    Replace(field, elements, true);
+                }
+            }
+            else if (_lists.Contains(field))
+            {
+                // One entry may name several, separated by slashes
+                var values = existing.SelectMany(i => i.Value.Split('/').Append(i.Value)).Select(i => i.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var missing = elements.Where(i => values.Add(i.Value.Trim())).ToList();
+                _isChanged |= missing.Count > 0;
+                InsertAfter(existing[^1], missing);
+            }
+        }
+    }
+
+    private void AddMissingIds(XElement current)
+    {
+        var existing = _root.Elements()
+            .Where(i => !string.IsNullOrWhiteSpace(i.Value))
+            .Select(GetProvider)
+            .Concat(_root.Elements("id").Attributes().Select(i => i.Name.LocalName))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // That of the collection is up to the NFO
+        foreach (var (provider, element) in GetIds(current))
+        {
+            if (!existing.Contains(provider) && !string.Equals(provider, "tmdbcollection", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(element.Value))
+            {
+                _isChanged = true;
+                SetId(provider, element);
+            }
+        }
     }
 
     private void ReplaceTitle(XElement current)

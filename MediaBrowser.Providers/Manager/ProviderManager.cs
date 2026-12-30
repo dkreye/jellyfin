@@ -873,11 +873,11 @@ namespace MediaBrowser.Providers.Manager
             => GetMetadataFileUpdaters(item).Any(i => i.HasWritableFile(item));
 
         /// <inheritdoc/>
-        public async Task AddMissingIdsToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
+        public async Task AddMissingToMetadataFileAsync(BaseItem item, CancellationToken cancellationToken)
         {
             foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
             {
-                await ChangeMetadataFileAsync(item, saver, () => saver.AddMissingIdsAsync(item, cancellationToken)).ConfigureAwait(false);
+                await ChangeMetadataFileAsync(item, saver, () => saver.AddMissingAsync(item, cancellationToken)).ConfigureAwait(false);
             }
         }
 

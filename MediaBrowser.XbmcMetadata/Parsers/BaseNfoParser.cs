@@ -408,9 +408,11 @@ namespace MediaBrowser.XbmcMetadata.Parsers
 
                         if (!string.IsNullOrWhiteSpace(val))
                         {
-                            item.ProductionLocations = val.Split('/')
-                                .Select(i => i.Trim())
+                            // There may be several entries
+                            item.ProductionLocations = item.ProductionLocations
+                                .Concat(val.Split('/').Select(i => i.Trim()))
                                 .Where(i => !string.IsNullOrWhiteSpace(i))
+                                .Distinct(StringComparer.OrdinalIgnoreCase)
                                 .ToArray();
                         }
 
