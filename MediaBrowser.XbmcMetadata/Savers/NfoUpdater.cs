@@ -163,20 +163,15 @@ internal sealed partial class NfoUpdater
     /// <param name="nfo">The content of the NFO.</param>
     /// <param name="match">The entries of the match, or null if they are not known.</param>
     /// <param name="rootName">The name of the root element.</param>
-    /// <param name="isUnmatched">Whether to note that no online database has the item.</param>
     /// <param name="idKeys">The keys of the providers that may have an id in the NFO, in addition to the usual ones.</param>
     /// <returns>The new content.</returns>
     /// <exception cref="XmlException">The file is not valid XML, for example because it holds several episodes.</exception>
-    public static string RemoveMatch(string nfo, XElement? match, string rootName, bool isUnmatched, IEnumerable<string>? idKeys = null)
+    public static string RemoveMatch(string nfo, XElement? match, string rootName, IEnumerable<string>? idKeys = null)
     {
         var (xml, tail) = Split(nfo, rootName);
         var document = Load(xml);
         var updater = new NfoUpdater(document.Root!, idKeys);
         updater.RemoveMatch(match);
-        if (isUnmatched)
-        {
-            updater.Replace("nomatch", [new XElement("nomatch", "true")], false);
-        }
 
         // The parser reads the ids of links after the XML
         return Write(document, xml) + (tail.Contains("://", StringComparison.Ordinal) ? string.Empty : tail);
@@ -586,11 +581,6 @@ internal sealed partial class NfoUpdater
         foreach (var field in _titleFields)
         {
             Replace(field, fields[field].ToList(), false);
-        }
-
-        foreach (var element in _root.Elements("nomatch"))
-        {
-            element.Value = "false";
         }
 
         var ids = GetIds(current);

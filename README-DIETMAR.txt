@@ -122,13 +122,14 @@ Zuordnung (Fix)
   Titel wie Ordner oder Datei, Jahr auf eins genau. Bei Serien ohne Jahr
   muss der Titel eindeutig sein.
 - "Zuordnung aufheben" entfernt IDs, Online-Angaben und Online-Bilder und
-  setzt die Sperre <nomatch>true</nomatch>. Danach suchen weder Scans
-  noch Aktualisierungen. Frei wird der Titel durch Identifizieren oder
-  indem man <nomatch> in der NFO auf false setzt oder löscht.
-- Neue NFO für Filme und Serien enthalten <nomatch>false</nomatch>, damit
-  sich die Sperre leicht von Hand setzen lässt. Vorhandene bleiben ohne.
-- Ein für Änderungen gesperrter Titel lässt sich nicht zuordnen.
-- Gibt es eine NFO, entscheidet sie über IDs und <nomatch>. Eine ID, die
+  sperrt den Titel mit <lockdata>true</lockdata>, bei Serien auch die
+  Staffeln und Episoden. Danach suchen weder Scans noch Aktualisierungen.
+  Frei wird der Titel durch Identifizieren oder <lockdata>false</lockdata>
+  in der NFO.
+- Gesperrt ohne ID heißt also: nicht zugeordnet und nicht suchen. Gesperrt
+  mit ID schützt die Zuordnung, Identifizieren und Aufheben werden dann
+  abgelehnt.
+- Gibt es eine NFO, entscheidet sie über IDs und <lockdata>. Eine ID, die
   dort fehlt, hat auch Jellyfin nicht. Fehlen dort alle oder
   steht eine andere darin, gilt der Titel beim nächsten Einlesen als nie
   zugeordnet und wird neu gesucht. Es genügt also, die ID oder die Kopie

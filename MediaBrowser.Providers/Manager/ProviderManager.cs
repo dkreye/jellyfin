@@ -443,11 +443,6 @@ namespace MediaBrowser.Providers.Manager
                 return false;
             }
 
-            if (provider is IRemoteImageProvider && UnmatchedItem.IsUnmatched(item))
-            {
-                return false;
-            }
-
             // Extras have no identity of their own in an online database, so remote artwork for them
             // is always some other item's. Local and dynamic providers still apply, so an extra can
             // keep an embedded thumbnail or an extracted frame.
@@ -883,7 +878,7 @@ namespace MediaBrowser.Providers.Manager
 
         /// <inheritdoc/>
         public async Task<OnlineCollection?> GetOnlineCollectionAsync(BaseItem item, CancellationToken cancellationToken)
-            => item is Movie && UnmatchedItem.HasMatch(item) && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
+            => item is Movie && item.HasMatch() && await GetOnlineMetadataAsync(item, cancellationToken).ConfigureAwait(false) is { } match
                 ? OnlineCollection.Get(match.Item)
                 : null;
 
@@ -973,7 +968,7 @@ namespace MediaBrowser.Providers.Manager
                         saver,
                         async () =>
                         {
-                            await saver.RemoveMatchAsync(current, content, ReferenceEquals(current, item), idKeys, cancellationToken).ConfigureAwait(false);
+                            await saver.RemoveMatchAsync(current, content, idKeys, cancellationToken).ConfigureAwait(false);
                             if (collection is not null)
                             {
                                 await saver.ReplaceCollectionAsync(current, collection, null, cancellationToken).ConfigureAwait(false);
@@ -987,8 +982,25 @@ namespace MediaBrowser.Providers.Manager
                 await change().ConfigureAwait(false);
             }
 
-            item.IsUnmatched = true;
+            // Nobody looks up a locked item
+            await SetLockAsync(items, true, cancellationToken).ConfigureAwait(false);
             await ResetAsync(item, items, i => RemoveMatchedImages(i, true, removeLocalImages), cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public Task UnlockAsync(BaseItem item, CancellationToken cancellationToken)
+            => SetLockAsync(GetItemsOfMatch(item), false, cancellationToken);
+
+        private async Task SetLockAsync(List<BaseItem> items, bool isLocked, CancellationToken cancellationToken)
+        {
+            var updateMetadataFiles = PrepareMetadataFileEdit(items);
+            foreach (var item in items)
+            {
+                item.IsLocked = isLocked;
+                await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataImport, cancellationToken).ConfigureAwait(false);
+            }
+
+            await updateMetadataFiles().ConfigureAwait(false);
         }
 
         /// <inheritdoc/>

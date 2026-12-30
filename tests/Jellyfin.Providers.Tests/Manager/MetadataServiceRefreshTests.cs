@@ -346,11 +346,13 @@ namespace Jellyfin.Providers.Tests.Manager
         [InlineData(false)]
         public async Task RefreshWithProviders_Unmatched_AsksNoOnlineProvider(bool hasNfo)
         {
-            var item = new Movie { Name = "File name", ProductionYear = 2001, IsUnmatched = !hasNfo };
-            item.SetProviderId(MetadataProvider.Tmdb, "1");
+            var item = new Movie { Name = "File name", ProductionYear = 2001, IsLocked = !hasNfo };
+            if (hasNfo)
+            {
+                item.SetProviderId(MetadataProvider.Tmdb, "1");
+            }
 
-            var nfo = new Movie { Overview = "nfo overview", IsUnmatched = true };
-            nfo.SetProviderId(MetadataProvider.Imdb, "tt0113375");
+            var nfo = new Movie { Overview = "nfo overview", IsLocked = true };
             var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
             local.Setup(p => p.Name).Returns("Local");
             local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
@@ -456,16 +458,16 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Fact]
-        public async Task RefreshWithProviders_NoteDeletedFromNfo_SearchesAgain()
+        public async Task RefreshWithProviders_UnlockedInNfo_SearchesAgain()
         {
-            var item = new Movie { Name = "Eigener", IsUnmatched = true };
+            var item = new Movie { Name = "Eigener", IsLocked = true };
             var online = new Movie { Name = "Online", Overview = "online" };
             online.SetProviderId(MetadataProvider.Tmdb, "1");
 
             var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
             local.Setup(p => p.Name).Returns("Local");
             local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = "Eigener" } });
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, IsUnlocked = true, Item = new Movie { Name = "Eigener" } });
             var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
             remote.Setup(p => p.Name).Returns("Remote");
             remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))

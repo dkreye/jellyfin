@@ -59,11 +59,10 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="match">The entries of the match, or null if they are not known.</param>
-    /// <param name="isUnmatched">Whether to note that no online database has the item.</param>
     /// <param name="idKeys">The keys of the providers that may have an id in the file, in addition to the usual ones.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
-    Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
+    Task RemoveMatchAsync(BaseItem item, XElement? match, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
 
     /// <summary>
     /// Replaces the collection of a former match in the existing file of an item. Those with the same name are made one.

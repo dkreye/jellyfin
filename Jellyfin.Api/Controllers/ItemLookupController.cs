@@ -231,7 +231,7 @@ public class ItemLookupController : BaseJellyfinApiController
     }
 
     /// <summary>
-    /// Removes the match of a movie, series or collection with online databases. None is asked again until the item is identified.
+    /// Removes the match of a movie, series or collection with online databases and locks it, so none is asked again.
     /// </summary>
     /// <param name="itemId">Item id.</param>
     /// <param name="removeLocalImages">Optional. Whether to also delete the images next to the media. Default: False.</param>
@@ -316,12 +316,16 @@ public class ItemLookupController : BaseJellyfinApiController
             item.Name,
             searchResult.ProviderIds);
 
+        if (item.IsLocked)
+        {
+            await _providerManager.UnlockAsync(item, CancellationToken.None).ConfigureAwait(false);
+        }
+
         // Needs the former ids
         var formerCollection = await _providerManager.GetOnlineCollectionAsync(item, CancellationToken.None).ConfigureAwait(false);
 
         // Since the refresh process won't erase provider Ids, we need to set this explicitly now.
         item.SetProviderIds(searchResult.ProviderIds);
-        item.IsUnmatched = false;
         item.ForcedSortName = null;
         await _providerManager.RefreshFullItem(
             item,
@@ -340,9 +344,9 @@ public class ItemLookupController : BaseJellyfinApiController
         return NoContent();
     }
 
-    // The NFO decides which ids an item has, so without it no other ones can be assigned
+    // The NFO decides which ids an item has, so without it no other ones can be assigned. A lock protects a match, not the lack of one.
     private string? GetObstacle(BaseItem item)
-        => item.IsLocked ? BaseItem.LocalizationManager.GetLocalizedString("MatchLocked")
+        => item.IsLocked && !item.IsUnmatched ? BaseItem.LocalizationManager.GetLocalizedString("MatchLocked")
             : _providerManager.IsMetadataFileReadOnly(item) ? BaseItem.LocalizationManager.GetLocalizedString("NfoReadOnlyMatch")
             : null;
 }

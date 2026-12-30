@@ -273,13 +273,21 @@ namespace MediaBrowser.Controller.Providers
 
         /// <summary>
         /// Removes the match of a movie, series or collection with online databases, also from its metadata file.
-        /// None is asked again until the item is identified.
+        /// The item gets locked, so none is asked again until it is identified or unlocked.
         /// </summary>
         /// <param name="item">The item.</param>
         /// <param name="removeLocalImages">Whether to also delete the images next to the media.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The task.</returns>
         Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Unlocks a movie, series or collection, also in its metadata file. That of a series includes its seasons and episodes.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task UnlockAsync(BaseItem item, CancellationToken cancellationToken);
 
         /// <summary>
         /// Removes a match of a movie or series whose ids its metadata file does not have, and refreshes the item as one that was never matched.

@@ -111,22 +111,6 @@ public sealed class NfoSaverKeepTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "false")]
-    [InlineData(true, "true")]
-    public async Task SaveAsync_NewFile_AlwaysSaysWhetherItMayBeMatched(bool isUnmatched, string expected)
-    {
-        var movie = new MovieWithoutStreams { Path = Path.Combine(_folder, "Film.mkv"), Name = "Film", ForcedSortName = "Film", IsUnmatched = isUnmatched };
-
-        var saver = CreateMovieSaver();
-        await saver.SaveAsync(movie, TestContext.Current.CancellationToken);
-
-        Assert.Equal(expected, Assert.Single(XElement.Load(Path.Combine(_folder, "Film.nfo")).Elements("nomatch")).Value);
-
-        // Would otherwise get into existing files
-        Assert.Equal(isUnmatched ? 1 : 0, saver.GetContent(movie).Elements("nomatch").Count());
-    }
-
-    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task OwnChange_IsOnlyKnownIfTheFileWasReadBefore(bool wasRead)

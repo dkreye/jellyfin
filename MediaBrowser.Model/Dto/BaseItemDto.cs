@@ -139,7 +139,7 @@ namespace MediaBrowser.Model.Dto
         public IReadOnlyList<ItemRating> Ratings { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether a user said that no online database has this item. Null if not.
+        /// Gets or sets a value indicating whether the item is locked and has no id of an online database. Null if not.
         /// </summary>
         /// <value>Whether no online database is asked.</value>
         public bool? IsUnmatched { get; set; }

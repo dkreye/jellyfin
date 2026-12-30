@@ -20,44 +20,13 @@ namespace MediaBrowser.Providers.Manager;
 internal static partial class UnmatchedItem
 {
     /// <summary>
-    /// Checks whether nothing may be fetched for an item, because a user said that no online database has it or its series.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <returns>Whether online providers must be skipped.</returns>
-    public static bool IsUnmatched(BaseItem item)
-        => item.IsUnmatched || item switch
-        {
-            Season season => season.Series?.IsUnmatched == true,
-            Episode episode => episode.Series?.IsUnmatched == true,
-            _ => false
-        };
-
-    /// <summary>
-    /// Checks whether an item has an id of an online database. That of its collection does not count.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <returns>Whether the item has a match.</returns>
-    public static bool HasMatch(BaseItem item)
-        => GetMatches(item).Any();
-
-    /// <summary>
-    /// Gets the online databases an item has an id of. That of its collection does not count.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <returns>The names of the databases.</returns>
-    public static IEnumerable<string> GetMatches(BaseItem item)
-        => item.ProviderIds
-            .Where(i => !string.IsNullOrEmpty(i.Value) && !string.Equals(i.Key, nameof(MetadataProvider.TmdbCollection), StringComparison.OrdinalIgnoreCase))
-            .Select(i => i.Key);
-
-    /// <summary>
     /// Checks whether an NFO has none of the ids of its item, so that the item belongs to another match or to none.
     /// </summary>
     /// <param name="item">The item.</param>
     /// <param name="nfo">What the NFO says.</param>
     /// <returns>Whether the match of the item is gone.</returns>
     public static bool IsMatchGone(BaseItem item, BaseItem nfo)
-        => HasMatch(item) && !GetMatches(item).Any(i => nfo.ProviderIds.TryGetValue(i, out var id) && string.Equals(id, item.ProviderIds[i], StringComparison.OrdinalIgnoreCase));
+        => item.HasMatch() && !item.GetMatches().Any(i => nfo.ProviderIds.TryGetValue(i, out var id) && string.Equals(id, item.ProviderIds[i], StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Takes over the ids of an NFO. Those it does not have were never assigned.
@@ -67,12 +36,12 @@ internal static partial class UnmatchedItem
     public static void TakeIds(BaseItem item, BaseItem nfo)
     {
         var ids = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase);
-        foreach (var key in GetMatches(item))
+        foreach (var key in item.GetMatches())
         {
             ids.Remove(key);
         }
 
-        foreach (var key in GetMatches(nfo))
+        foreach (var key in nfo.GetMatches())
         {
             ids[key] = nfo.ProviderIds[key];
         }

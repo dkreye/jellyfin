@@ -42,7 +42,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
             "plot",
             "customrating",
             "lockdata",
-            "nomatch",
             "dateadded",
             "title",
             "rating",
@@ -270,8 +269,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => ChangeFileAsync(item, nfo => NfoUpdater.AddMissing(nfo, GetContent(item)), cancellationToken);
 
         /// <inheritdoc />
-        public Task RemoveMatchAsync(BaseItem item, XElement? match, bool isUnmatched, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
-            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), isUnmatched, idKeys), cancellationToken);
+        public Task RemoveMatchAsync(BaseItem item, XElement? match, IEnumerable<string>? idKeys, CancellationToken cancellationToken)
+            => ChangeFileAsync(item, nfo => NfoUpdater.RemoveMatch(nfo, match, GetRootElementName(item), idKeys), cancellationToken);
 
         /// <inheritdoc />
         public bool HasWritableFile(BaseItem item)
@@ -486,7 +485,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
                 if (baseItem is not null)
                 {
-                    AddCommonNodes(baseItem, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager, isNewFile: true);
+                    AddCommonNodes(baseItem, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager);
                 }
 
                 WriteCustomElements(item, writer);
@@ -664,8 +663,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
             IUserManager userManager,
             IUserDataManager userDataRepo,
             IServerConfigurationManager config,
-            IReadOnlyList<PersonInfo>? people = null,
-            bool isNewFile = false)
+            IReadOnlyList<PersonInfo>? people = null)
         {
             var writtenProviderIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -699,16 +697,6 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             writer.WriteElementString("lockdata", item.IsLocked.ToString(CultureInfo.InvariantCulture).ToLowerInvariant());
-
-            if (item.IsUnmatched)
-            {
-                writer.WriteElementString("nomatch", "true");
-            }
-            else if (isNewFile && item is Movie or Series)
-            {
-                // Easy to find for whoever wants to change it by hand
-                writer.WriteElementString("nomatch", "false");
-            }
 
             if (item.LockedFields.Length > 0)
             {

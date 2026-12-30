@@ -639,9 +639,10 @@ namespace MediaBrowser.Controller.Entities
         public IReadOnlyList<ItemRating> Ratings { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether a user said that no online database has this item, so none is asked.
+        /// Gets a value indicating whether the item stays without a match: it is locked and has no id of an online database.
         /// </summary>
-        public bool IsUnmatched { get; set; }
+        [JsonIgnore]
+        public bool IsUnmatched => IsLocked && !this.HasMatch();
 
         /// <summary>
         /// Gets or sets the modification time of the NFO whose content the item has. 0 if there was none, null if it is not known.
