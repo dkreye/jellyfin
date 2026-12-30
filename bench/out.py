@@ -17,6 +17,6 @@ for k in (i,m,t): one(k,'true')
 scan(); out('Alles ersetzt und Scan'); files('unveraendert?')
 print('ST ORIGINALE unveraendert',all(open(p).read()==x for p,x in orig.items()))
 # Der Benutzer aendert im Ausgangsordner, dann uebernimmt er
-p=glob.glob(O+'/ro/Filme/Titanic*/*.nfo')[0]; x=open(p).read(); open(p,'w').write(x.replace('Von Hand','Im Ausgang')); os.utime(p,(time.time()+180,)*2); scan(); print('ST Ausgang geaendert',c('GET',f'/Items/{t}?userId={U}')['Name'])
-for p in glob.glob(O+'/ro/**/*.nfo',recursive=True): shutil.copy2(p,'/b/ro/'+p[len(O)+4:]); os.remove(p)
+p=glob.glob(O+'/Filme/Titanic*/*.nfo')[0]; x=open(p).read(); open(p,'w').write(x.replace('Von Hand','Im Ausgang')); os.utime(p,(time.time()+180,)*2); scan(); print('ST Ausgang geaendert',c('GET',f'/Items/{t}?userId={U}')['Name'])
+for p in glob.glob(O+'/**/*.nfo',recursive=True): shutil.copy2(p,'/b/ro/'+p[len(O)+1:]); os.remove(p)
 scan(); out('Uebernommen'); one(t,'true'); one(m,'true'); out('und aktualisiert'); files('Ende')
