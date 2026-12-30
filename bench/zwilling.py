@@ -9,3 +9,18 @@ for i in sorted(c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movi
 f=c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie')['Items'][0]['Id']
 for n in ('Analized - 2017-01-04 - - Zwilling A Wants Something','Teenage Anal Sluts - 2017-01-04 - - Zwilling A Wants Something','Anderswo - 2019-02-03 - - Niemand kennt das','jav Studio - 2018-05-06 - - Echter Film','movies Studio - 2018-05-06 - - Echter Film','Zwilling A Wants Something','ABC-123'):
     r=c('POST','/Items/RemoteSearch/Movie',{'ItemId':f,'SearchInfo':{'Name':n}}); print('ZW Suche',n,'->',[(i['Name'],i['SearchProviderName'][10:]) for i in r] if isinstance(r,list) else r)
+
+def lege(p): os.makedirs(os.path.dirname(p),exist_ok=True); shutil.copy('/b/v.mkv',p)
+for w in ('Amateur','Hasch','Dabei'):
+    n=f'{w}. Oil. Latex. (2022)'; lege(f'/b/oel/{n}/{n}.mkv'); lege(f'/b/flach/{n}.mkv')
+n='Amateur. Oil. Latex. 2 (2022)'; lege(f'/b/oel/{n}/{n}.mkv'); lege(f'/b/flach/{n}.mkv')
+for l in ('oel','flach'): c('POST',f'/Library/VirtualFolders?name={l}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+l}],'EnableRealtimeMonitor':False,'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':[],'ImageFetcherOrder':[]}]}})
+def oel(w):
+    r=[i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path,ProviderIds')['Items'] if 'Latex' in i['Path']]
+    for i in sorted(r,key=lambda i:i['Path']): print('ZW OEL',w,i['Path'],'->',i['Name'],list(i['ProviderIds'].values()),flush=True)
+    return {i['Path']:i['Id'] for i in r}
+scan(); time.sleep(10); I=oel('Scan')
+f=I['/m/flach/Amateur. Oil. Latex. (2022).mkv']; x=c('GET',f'/Users/{U}/Items/{f}'); x.update(Name='Amateur. Oil. Latex. 2'); c('POST',f'/Items/{f}',x)
+c('POST',f'/Items/{f}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false'); time.sleep(8); oel('alter Titel, Fehlende')
+for n in ('Amateur. Oil. Latex.','Amateur. Oil. Latex. 2','Amateur Oil Latex 3','Dabei. Oil. Latex.','Hasch. Oil. Latex.'):
+    r=c('POST','/Items/RemoteSearch/Movie',{'ItemId':f,'SearchInfo':{'Name':n,'Year':2022}}); print('ZW OEL Suche',n,'->',[i['Name'] for i in r] if isinstance(r,list) else r)

@@ -8,7 +8,11 @@ def bad(t): return [scene('falsch-studio',t,'Anderes Studio'),scene('falsch-datu
 ALL={}
 def find(q,h):
     n=re.sub('[^a-z0-9]','',q.lower())
-    if re.match('twin[a-g]',n.split('zwilling')[-1]) or 'zwilling' in n:
+    if 'oillatex' in n:
+        w=[x for x in ('Amateur','Hasch','Dabei') if x.lower() in n][0]; d='2022-08-01'
+        r=[scene('oil-2-'+w,w+'. Oil. Latex. 2','Studio',d,('Wer',),h if w=='Hasch' else None),scene('oil-3-'+w,w+'. Oil. Latex. III','Studio',d,('Wer',)),scene('oil-4-'+w,w+'. Oil. Latex. Vol. 4 (2022)','Studio',d,('Wer',))]
+        if w=='Dabei': r.append(scene('oil-1-'+w,w+'. Oil. Latex.','Studio',d,('Wer',)))
+    elif re.match('twin[a-g]',n.split('zwilling')[-1]) or 'zwilling' in n:
         k=re.search('zwilling([a-g])',n); second=not h
         def tw(site,hh=None,net=None,title=None,perf=('Riley Nixon','Tommy Pistol')):
             x=scene(site.replace(' ','').lower()+'-'+kk,title or 'Zwilling '+kk+' Wants Something',site,'2017-01-04',perf,hh); x['site']['network']={'id':9,'name':net} if net else None; x['site']['network_id']=9 if net else None; return x
@@ -39,8 +43,10 @@ class H(http.server.BaseHTTPRequestHandler):
         elif u.path.startswith('/repo/'): d=open('/b'+u.path,'rb').read(); t='application/json' if u.path.endswith('.json') else 'application/zip'
         else:
             t='application/json'; p=u.path.strip('/').split('/')
-            if len(p)==1 and p[0]=='scenes':
+            if len(p)==1 and p[0]=='scenes' and 'latex' in q.get('parse',[''])[0].lower(): r={'data':[]}
+            elif len(p)==1 and p[0]=='scenes':
                 r={'data':find(q.get('parse',[''])[0],q.get('hash',[''])[0])}
+            elif len(p)==1 and p[0]=='movies' and 'latex' in q.get('parse',[''])[0].lower(): r={'data':find(q['parse'][0],q.get('hash',[''])[0])}
             elif len(p)==1 and p[0] in ('jav','movies'):
                 n=re.sub('[^a-z0-9]','',q.get('parse',[''])[0].lower()); r={'data':[scene(p[0]+'-fremd1','Fremd eins '+p[0],'Fremdes Studio','2017-01-04',('Wer',)),scene(p[0]+'-fremd2','Fremd zwei '+p[0],'Noch eins','2017-01-04',('Wer',))]+([scene(p[0]+'-echt','Echter Film',p[0]+' Studio','2018-05-06',('Wer',))] if 'echterfilm' in n else [])}
             elif len(p)==2 and p[1].startswith('ohne'): r={'data':scene(p[1],site='')}
