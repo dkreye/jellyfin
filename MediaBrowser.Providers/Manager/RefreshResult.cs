@@ -24,6 +24,11 @@ namespace MediaBrowser.Providers.Manager
         public bool HasMissingIds { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the NFO has none of the ids of the item, so that everything of that match is wrong.
+        /// </summary>
+        public bool IsMatchGone { get; set; }
+
+        /// <summary>
         /// Gets or sets the collection an online database has the item in.
         /// </summary>
         public OnlineCollection? OnlineCollection { get; set; }

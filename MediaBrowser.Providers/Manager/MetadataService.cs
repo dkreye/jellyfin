@@ -212,6 +212,14 @@ namespace MediaBrowser.Providers.Manager
                     var hasMetadataSavers = ProviderManager.GetMetadataSavers(item, libraryOptions).Any();
                     var result = await RefreshWithProviders(metadataResult, id, refreshOptions, providers, ImageProvider, hasMetadataSavers, cancellationToken).ConfigureAwait(false);
 
+                    if (result.IsMatchGone)
+                    {
+                        // Refreshes the item as one that was never matched
+                        Logger.LogInformation("The NFO of {Item} does not have its ids, so the match is removed", item.Path);
+                        await ProviderManager.RemoveMatchAsync(item, cancellationToken).ConfigureAwait(false);
+                        return ItemUpdateType.MetadataDownload;
+                    }
+
                     if (wasUnmatched && !UnmatchedItem.IsUnmatched(item))
                     {
                         refreshOptions.ReplaceAllImages = isReplacingImages;
@@ -1012,6 +1020,24 @@ namespace MediaBrowser.Providers.Manager
                 }
 
                 item.IsUnmatchedInNfo = temp.Item.IsUnmatched;
+            }
+
+            // The NFO decides which ids there are
+            if (refreshResult.HasLocalMetadata
+                && item is Movie or Series
+                && options.SearchResult is null
+                && options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly
+                && !temp.Item.IsUnmatched
+                && !UnmatchedItem.IsUnmatched(item))
+            {
+                if (UnmatchedItem.IsMatchGone(item, temp.Item))
+                {
+                    refreshResult.IsMatchGone = true;
+                    return refreshResult;
+                }
+
+                UnmatchedItem.TakeIds(item, temp.Item);
+                id.ProviderIds = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase);
             }
 
             // Who only fills gaps does not take over what was changed in the NFO, so the next scan has to read it again

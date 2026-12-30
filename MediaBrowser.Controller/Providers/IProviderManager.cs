@@ -268,6 +268,15 @@ namespace MediaBrowser.Controller.Providers
         Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Removes a match of a movie or series whose ids its metadata file does not have, and refreshes the item as one that was never matched.
+        /// Neither that file nor images next to the media or in the output folder are deleted.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The task.</returns>
+        Task RemoveMatchAsync(BaseItem item, CancellationToken cancellationToken);
+
+        /// <summary>
         /// Gets the metadata options.
         /// </summary>
         /// <param name="item">The item.</param>

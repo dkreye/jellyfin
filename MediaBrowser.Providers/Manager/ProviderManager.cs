@@ -923,11 +923,7 @@ namespace MediaBrowser.Providers.Manager
         /// <inheritdoc/>
         public async Task UnmatchAsync(BaseItem item, bool removeLocalImages, CancellationToken cancellationToken)
         {
-            var items = new List<BaseItem> { item };
-            if (item is Series series)
-            {
-                items.AddRange(series.GetRecursiveChildren(i => i is Season or Episode));
-            }
+            var items = GetItemsOfMatch(item);
 
             // Needs the ids, so before any item is changed
             var fileChanges = new List<Func<Task>>();
@@ -966,6 +962,26 @@ namespace MediaBrowser.Providers.Manager
 
             item.IsUnmatched = true;
             item.IsUnmatchedInNfo = false;
+            await ResetAsync(item, items, i => RemoveMatchedImages(i, true, removeLocalImages), cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public Task RemoveMatchAsync(BaseItem item, CancellationToken cancellationToken)
+            => ResetAsync(item, GetItemsOfMatch(item), i => RemoveMatchedImages(i, false, false), cancellationToken);
+
+        private static List<BaseItem> GetItemsOfMatch(BaseItem item)
+        {
+            var items = new List<BaseItem> { item };
+            if (item is Series series)
+            {
+                items.AddRange(series.GetRecursiveChildren(i => i is Season or Episode));
+            }
+
+            return items;
+        }
+
+        private async Task ResetAsync(BaseItem item, List<BaseItem> items, Action<BaseItem> removeImages, CancellationToken cancellationToken)
+        {
             foreach (var current in items)
             {
                 if (current is Episode { IsVirtualItem: true })
@@ -976,7 +992,7 @@ namespace MediaBrowser.Providers.Manager
                 }
 
                 UnmatchedItem.Reset(current, _libraryManager, GetSeasonName);
-                RemoveMatchedImages(current, removeLocalImages);
+                removeImages(current);
                 if (current.SupportsPeople && !current.LockedFields.Contains(MetadataField.Cast))
                 {
                     await _libraryManager.UpdatePeopleAsync(current, [], cancellationToken).ConfigureAwait(false);
@@ -1039,12 +1055,13 @@ namespace MediaBrowser.Providers.Manager
                 { } number => string.Format(CultureInfo.InvariantCulture, BaseItem.LocalizationManager.GetServerLocalizedString("NameSeasonNumber"), number)
             };
 
-        private void RemoveMatchedImages(BaseItem item, bool includeLocal)
+        // Nobody knows who put an image into the output folder, so only a user may remove those
+        private void RemoveMatchedImages(BaseItem item, bool includeOutputFolder, bool includeLocal)
         {
             // Those of a collection are all in the folder of the server
             var metadataPath = item.GetInternalMetadataPath();
             var images = item.ImageInfos
-                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal) || OutputFolder.Contains(i.Path))
+                .Where(i => includeLocal || item is BoxSet || !i.IsLocalFile || i.Path.StartsWith(metadataPath, StringComparison.Ordinal) || (includeOutputFolder && OutputFolder.Contains(i.Path)))
                 .ToList();
             foreach (var path in images.Where(i => i.IsLocalFile).Select(i => i.Path))
             {

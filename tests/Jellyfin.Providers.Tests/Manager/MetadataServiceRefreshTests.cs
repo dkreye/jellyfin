@@ -257,20 +257,14 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
-        [InlineData(null, null, true, true)]
-        [InlineData(null, null, false, false)]
-        [InlineData("1", null, true, false)]
-        [InlineData(null, "1", true, false)]
-        public async Task RefreshWithProviders_IdOnlyFoundOnline_IsNewlyMatched(string? itemId, string? nfoId, bool isFound, bool expected)
+        [InlineData(null, true, true)]
+        [InlineData(null, false, false)]
+        [InlineData("1", true, false)]
+        public async Task RefreshWithProviders_IdOnlyFoundOnline_IsNewlyMatched(string? nfoId, bool isFound, bool expected)
         {
             var item = new Movie { Name = "Test Movie" };
             var nfo = new Movie { Name = "NFO" };
             nfo.SetProviderId(MetadataProvider.TmdbCollection, "5");
-            if (itemId is not null)
-            {
-                item.SetProviderId(MetadataProvider.Tmdb, itemId);
-            }
-
             if (nfoId is not null)
             {
                 nfo.SetProviderId(MetadataProvider.Imdb, "tt000000" + nfoId);
@@ -297,6 +291,54 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal(expected, result.IsNewlyMatched);
             Assert.True(result.HasLocalMetadata);
             Assert.Equal(isFound, result.HasMissingIds);
+        }
+
+        [Theory]
+        // Ids of the item and the NFO: Tmdb/Imdb
+        [InlineData("1/", "/", true, "1/")]
+        [InlineData("1/", "2/", true, "1/")]
+        [InlineData("1/", "/tt0000001", true, "1/")]
+        [InlineData("1/tt0000001", "/tt0000001", false, "/tt0000001")]
+        [InlineData("1/tt0000001", "2/tt0000001", false, "2/tt0000001")]
+        [InlineData("1/", "1/tt0000001", false, "1/tt0000001")]
+        [InlineData("/", "/", false, "/")]
+        public async Task RefreshWithProviders_NfoDecidesWhichIdsThereAre(string itemIds, string nfoIds, bool isGone, string expected)
+        {
+            static Movie Create(string name, string ids)
+            {
+                var movie = new Movie { Name = name };
+                movie.TrySetProviderId(MetadataProvider.Tmdb, ids.Split('/')[0]);
+                movie.TrySetProviderId(MetadataProvider.Imdb, ids.Split('/')[1]);
+                return movie;
+            }
+
+            foreach (var mode in new[] { MetadataRefreshMode.Default, MetadataRefreshMode.FullRefresh })
+            {
+                var item = Create("Alt", itemIds);
+                var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+                local.Setup(p => p.Name).Returns("Local");
+                local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = Create("NFO", nfoIds) });
+                string? askedIds = null;
+                var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+                remote.Setup(p => p.Name).Returns("Remote");
+                remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                    .ReturnsAsync((MovieInfo info, CancellationToken _) =>
+                    {
+                        askedIds = info.GetProviderId(MetadataProvider.Tmdb) + "/" + info.GetProviderId(MetadataProvider.Imdb);
+                        return new MetadataResult<Movie> { HasMetadata = false };
+                    });
+
+                var result = await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                    new MetadataResult<Movie> { Item = item },
+                    new MovieInfo { Name = item.Name, ProviderIds = item.ProviderIds },
+                    new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = mode },
+                    [local.Object, remote.Object]).ConfigureAwait(true);
+
+                Assert.Equal(isGone, result.IsMatchGone);
+                Assert.Equal(expected, item.GetProviderId(MetadataProvider.Tmdb) + "/" + item.GetProviderId(MetadataProvider.Imdb));
+                Assert.Equal(isGone ? null : expected, askedIds);
+            }
         }
 
         [Theory]

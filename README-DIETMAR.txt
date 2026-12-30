@@ -119,6 +119,11 @@ Zuordnung (Fix)
   indem man <nomatch> in der NFO auf false setzt oder löscht.
 - Neue NFO für Filme und Serien enthalten <nomatch>false</nomatch>, damit
   sich die Sperre leicht von Hand setzen lässt. Vorhandene bleiben ohne.
+- Gibt es eine NFO, entscheidet sie über die IDs. Fehlen dort alle oder
+  steht eine andere darin, gilt der Titel beim nächsten Einlesen als nie
+  zugeordnet und wird neu gesucht. Es genügt also, die ID oder die Kopie
+  im Ausgangsordner zu löschen. Dateien neben den Medien und im
+  Ausgangsordner löscht Jellyfin dabei nicht, auch keine Bilder.
 - Eine neue ID in der NFO holt beim nächsten Scan die Online-Daten.
 
 Bilder

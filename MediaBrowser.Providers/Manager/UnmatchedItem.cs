@@ -51,6 +51,36 @@ internal static partial class UnmatchedItem
             .Select(i => i.Key);
 
     /// <summary>
+    /// Checks whether an NFO has none of the ids of its item, so that the item belongs to another match or to none.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="nfo">What the NFO says.</param>
+    /// <returns>Whether the match of the item is gone.</returns>
+    public static bool IsMatchGone(BaseItem item, BaseItem nfo)
+        => HasMatch(item) && !GetMatches(item).Any(i => nfo.ProviderIds.TryGetValue(i, out var id) && string.Equals(id, item.ProviderIds[i], StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Takes over the ids of an NFO. Those it does not have were never assigned.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="nfo">What the NFO says.</param>
+    public static void TakeIds(BaseItem item, BaseItem nfo)
+    {
+        var ids = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase);
+        foreach (var key in GetMatches(item))
+        {
+            ids.Remove(key);
+        }
+
+        foreach (var key in GetMatches(nfo))
+        {
+            ids[key] = nfo.ProviderIds[key];
+        }
+
+        item.ProviderIds = ids;
+    }
+
+    /// <summary>
     /// Removes everything a wrong match may have brought. Locked fields and what only an NFO can give stay.
     /// </summary>
     /// <param name="item">The item.</param>
