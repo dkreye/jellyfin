@@ -10,8 +10,8 @@ os.makedirs('/b/ro/Zwei'); open('/b/ro/Zwei/Sorcerer (1977).link','w').write('..
 for s in ('Babylon Berlin','Dark','Erfundene Serie Xyzzy'):
     d=f'/b/ro/Serien/{s}/Season 01'; os.makedirs(d); shutil.copy('/b/v.mkv',f'{d}/{s} S01E01.mkv'); open(f'/b/ro/Serien/{s}/tvshow.nfo','w').write(f'<tvshow>\n  <title>{s}</title>\n</tvshow>\n')
 TO=[{'Type':x,'MetadataFetchers':['TheMovieDb','The Open Movie Database'],'MetadataFetcherOrder':['TheMovieDb','The Open Movie Database'],'ImageFetchers':[]} for x in ('Movie','Series','Season','Episode')]
-for n,ty in (('Filme','movies'),('Zwei','movies'),('Serien','tvshows')): print('ST LIB',c('POST',f'/Library/VirtualFolders?name={n}&collectionType={ty}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/ro/'+n}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':TO}}))
-def items(): return {(i['Path'].split('/ro/')+[i['Path']])[1]:i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie,Series&Fields=Path,ProviderIds,Overview&SortBy=SortName')['Items']}
+for n,ty in (('Filme','movies'),('Zwei','movies'),('Serien','tvshows')): print('ST LIB',c('POST',f'/Library/VirtualFolders?name={n}&collectionType={ty}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/media/'+n}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':TO}}))
+def items(): return {(i['Path'].split('/media/')+[i['Path']])[1]:i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie,Series&Fields=Path,ProviderIds,Overview&SortBy=SortName')['Items']}
 def out(w):
     for p,i in sorted(items().items()): print('ST',w,'|',p,'|',i['Name'],{k:v for k,v in i['ProviderIds'].items()},'gesperrt' if i.get('IsUnmatched') else '','Text' if i.get('Overview') else '-')
 def find(p): return [i for k,i in items().items() if k.startswith(p)][0]

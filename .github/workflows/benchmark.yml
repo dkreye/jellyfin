@@ -18,7 +18,7 @@ jobs:
           sudo mkdir -p /b; sudo chmod 777 /b; docker run --rm -v /b:/b --entrypoint /usr/lib/jellyfin-ffmpeg/ffmpeg $PLUS -v error -f lavfi -i testsrc=d=20:s=640x360 -c:v libx264 /b/v.mkv; sudo chown -R $USER /b
           mkdir -p /b/tls /b/ro /b/nfoout; cd /b/tls; openssl req -x509 -newkey rsa:2048 -nodes -keyout s.key -out s.pem -days 3 -subj /CN=api.theporndb.net -addext subjectAltName=DNS:api.theporndb.net 2>/dev/null; cat /etc/ssl/certs/ca-certificates.crt s.pem > alle.pem; cd -
           docker network create n; docker run -d --name mock --network n --network-alias api.theporndb.net -v /b:/b -v $PWD/bench:/r python:3-alpine python -u /r/mock.py; sleep 3; docker logs mock
-          docker run -d --name jf -v /b:/m -v /b/ro:/ro:ro -v /b/nfoout:/nfo-out -e JELLYFIN_NFO_OUTPUT_DIR=/nfo-out -e SSL_CERT_FILE=/m/tls/alle.pem --network n $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
+          docker run -d --name jf -v /b:/m -v /b/ro:/media:ro -v /b/nfoout:/nfo-out -e JELLYFIN_NFO_OUTPUT_DIR=/nfo-out -e SSL_CERT_FILE=/m/tls/alle.pem --network n $PLUS >/dev/null; ip() { docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' jf; }
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
           sudo apt-get install -y gawk >/dev/null 2>&1; sudo python3 bench/out.py http://$(ip):8096 test || true
           docker logs mock > /tmp/mock.log 2>&1; wc -l /tmp/mock.log | sed 's/^/MOCK /'; tail -12 /tmp/mock.log | sed 's/^/MOCK /'
