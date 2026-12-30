@@ -9,9 +9,9 @@ ALL={}
 def find(q,h):
     n=re.sub('[^a-z0-9]','',q.lower())
     if 'oillatex' in n:
-        w=[x for x in ('Amateur','Hasch','Dabei') if x.lower() in n][0]; d='2022-08-01'
+        w=[x for x in ('Amateur','Hasch','Dabei','Anal') if x.lower() in n][0]; d='2022-08-01'
         r=[scene('oil-2-'+w,w+'. Oil. Latex. 2','Studio',d,('Wer',),h if w=='Hasch' else None),scene('oil-3-'+w,w+'. Oil. Latex. III','Studio',d,('Wer',)),scene('oil-4-'+w,w+'. Oil. Latex. Vol. 4 (2022)','Studio',d,('Wer',))]
-        if w=='Dabei': r.append(scene('oil-1-'+w,w+'. Oil. Latex.','Studio',d,('Wer',)))
+        if w in ('Dabei','Anal'): r.append(scene('oil-1-'+w,w+'.Oil.Latex.','Studio',d,('Wer',)))
     elif re.match('twin[a-g]',n.split('zwilling')[-1]) or 'zwilling' in n:
         k=re.search('zwilling([a-g])',n); second=not h
         def tw(site,hh=None,net=None,title=None,perf=('Riley Nixon','Tommy Pistol')):
