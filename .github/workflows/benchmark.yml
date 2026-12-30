@@ -23,5 +23,5 @@ jobs:
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
           sudo apt-get install -y gawk >/dev/null 2>&1; sudo python3 bench/ids.py http://$(ip):8096 test || true; docker logs jf 2>&1 | grep -i 'update error\|Exception' | head -5 | sed 's/^/TITLOG /'
           docker logs mock > /tmp/mock.log 2>&1; wc -l /tmp/mock.log | sed 's/^/MOCK /'; tail -12 /tmp/mock.log | sed 's/^/MOCK /'
-          docker logs jf 2>&1 | grep -iE 'image|Unable to delete|cannot be' | cut -c1-230 | head -40 | sed 's/^/BLOG /'
+          docker logs jf 2>&1 | grep -iE 'Unable to delete|cannot be|does not have its ids' | cut -c1-230 | head -40 | sed 's/^/BLOG /'
           docker logs jf 2>&1 | grep -E "\[ERR\]|link" | cut -c1-300 | sort | uniq -c | sort -rn | head -20 | sed 's/^/LOG /'

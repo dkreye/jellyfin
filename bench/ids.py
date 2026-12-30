@@ -29,3 +29,32 @@ print('ID Unberuehrt gleich',E0['Unberuehrt']==c('GET',f"/Items?userId={U}&Ids={
 E1={k:c('GET',f"/Items?userId={U}&Ids={I[k]}&Fields=Etag")['Items'][0].get('Etag') for k in W}
 scan(); time.sleep(10); print('ID zweiter Scan aendert',[k for k in W if E1[k]!=c('GET',f"/Items?userId={U}&Ids={I[k]}&Fields=Etag")['Items'][0].get('Etag')])
 print('ID Originale gleich',all(open(org(k)).read()==ORG%k for k in W))
+# NFO, die sich nirgends aendern laesst
+os.rename('/b/nfoout/aktiv','/b/nfoout/weg')
+F={'Ohne ID':'','Mit ID':'  <theporndbid>movies/oil-1-Dabei</theporndbid>\n'}
+W={k:'Dabei' for k in F}
+def forg(k): return org(k).replace('/ro/ids/','/ro/fest/')
+def cp(k): return forg(k)
+for k,v in F.items():
+    p=forg(k); os.makedirs(os.path.dirname(p)); shutil.copy('/b/v.mkv',p[:-3]+'mkv'); open(p,'w').write(ORG.replace('</movie>',v+'</movie>')%k)
+c('POST','/Library/VirtualFolders?name=fest&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/ro/fest'}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':TF,'ImageFetcherOrder':TF}]}})
+scan(); time.sleep(12); I={i['Path'].split('/')[3]:i['Id'] for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items'] if '/ro/fest' in i['Path']}; show('FEST Scan',F)
+def ed(k,w,f):
+    x=c('GET',f"/Users/{U}/Items/{I[k]}"); f(x); r=c('POST',f'/Items/{I[k]}',x); y=c('GET',f"/Users/{U}/Items/{I[k]}"); print('ID FEST Bearbeiten',k,w,'->',r,'|',y['Name'],'|',y.get('Overview'),'|',y['ProviderIds'],y['Genres'],y.get('LockData'),flush=True)
+ed('Mit ID','nichts',lambda x:None)
+ed('Mit ID','Titel und Text',lambda x:x.update(Name='Falsch',Overview='Falsch'))
+ed('Mit ID','Text und Genre',lambda x:x.update(Overview='Eigener Text',Genres=['Eigen']))
+ed('Mit ID','ID',lambda x:x['ProviderIds'].update(Tmdb='5'))
+ed('Ohne ID','ID',lambda x:x['ProviderIds'].update(Tmdb='5'))
+for k in F: print('ID FEST Aufheben',k,c('POST',f"/Items/{I[k]}/Unmatch"))
+print('ID FEST Identifizieren',end=' '); ident('Mit ID','Dabei') if 0 else print(c('POST',f"/Items/RemoteSearch/Apply/{I['Ohne ID']}?replaceAllImages=true",{'Name':'Dabei','ProviderIds':{'ThePornDB':'movies/oil-1-Dabei'}}))
+show('FEST danach',F)
+ed('Mit ID','sperren',lambda x:x.update(LockData=True))
+print('ID FEST gesperrt',c('POST',f"/Items/RemoteSearch/Apply/{I['Mit ID']}?replaceAllImages=true",{'Name':'Dabei','ProviderIds':{'ThePornDB':'movies/oil-1-Dabei'}}))
+p=forg('Mit ID'); t=open(p).read(); open(p,'w').write(t.replace('Mit ID Original','Neu von Hand'))
+c('POST',f"/Items/{I['Mit ID']}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false"); time.sleep(10); show('FEST NFO geaendert, fehlende',['Mit ID'])
+open(p,'w').write(t.replace('</movie>','  <lockdata>false</lockdata>\n</movie>')); scan(); time.sleep(8); show('FEST Sperre in NFO weg',['Mit ID']); print('ID FEST Sperre',c('GET',f"/Users/{U}/Items/{I['Mit ID']}").get('LockData'))
+open(p,'w').write(t.replace('</movie>','  <nomatch>true</nomatch>\n</movie>')); scan(); time.sleep(8); show('FEST nomatch',['Mit ID'])
+open(p,'w').write(t); os.rename('/b/nfoout/weg','/b/nfoout/aktiv'); scan(); time.sleep(20); show('FEST nomatch weg, Ausgangsordner da',F); 
+c('POST',f"/Items/{I['Ohne ID']}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=false"); time.sleep(20); W2=W
+print('ID FEST Ohne ID mit Ausgangsordner',c('GET',f"/Users/{U}/Items/{I['Ohne ID']}")['ProviderIds'],os.path.exists(forg('Ohne ID').replace('/b/ro','/b/nfoout/aktiv/ro')))
