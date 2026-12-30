@@ -1,9 +1,9 @@
 import http.server,ssl,json,re,urllib.parse,threading,zlib,struct,time
-def png():
-    w=h=600; raw=b''.join(b'\0'+bytes([90,40,120])*w for _ in range(h)); k=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+def png(w=600,h=600):
+    raw=b''.join(b'\0'+bytes([90,40,120])*w for _ in range(h)); k=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     return b'\x89PNG\r\n\x1a\n'+k(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+k(b'IDAT',zlib.compress(raw))+k(b'IEND',b'')
-P=png(); B='https://api.theporndb.net'
-def scene(u,title=None,site='Lubed',date='2016-10-20',perf=('Crystal Rae','Jada Stevens'),h=None): return {'id':u,'_id':1,'title':title or 'Oiled In The Gym! '+u[-6:],'description':'Text','rating':0,'trailer':None,'date':date,'site':{'id':1,'uuid':'s','name':site,'logo':B+'/img/logo.png','parent_id':None,'network_id':None},'performers':[{'id':'p'+n[:3],'_id':1,'name':n,'face':None,'image':None,'parent':None,'extras':{'gender':'Female'}} for n in perf],'directors':[{'id':'r1','name':'Regie Person'}],'tags':[{'id':1,'name':'Tag'}],'poster':B+'/img/p.png','background':{'large':B+'/img/b.png'},'background_back':{},'posters':{'large':B+'/img/p.png'},'hashes':[{'hash':h,'type':'OSHASH','duration':20}] if h else []}
+P=png(); HOCH=png(400,600); QUER=png(800,450); B='https://api.theporndb.net'
+def scene(u,title=None,site='Lubed',date='2016-10-20',perf=('Crystal Rae','Jada Stevens'),h=None): return {'id':u,'_id':1,'title':title or 'Oiled In The Gym! '+u[-6:],'description':'Text','rating':0,'trailer':None,'date':date,'site':{'id':1,'uuid':'s','name':site,'logo':B+'/img/logo.png','parent_id':None,'network_id':None},'performers':[{'id':'p'+n[:3],'_id':1,'name':n,'face':None,'image':None,'parent':None,'extras':{'gender':'Female'}} for n in perf],'directors':[{'id':'r1','name':'Regie Person'}],'tags':[{'id':1,'name':'Tag'}],'poster':B+'/img/p.png','background':{'large':B+('/img/hoch.png' if 'Dabei' in u else '/img/quer.png' if 'Anal' in u else '/img/b.png')},'background_back':{},'posters':{'large':B+'/img/p.png'},'hashes':[{'hash':h,'type':'OSHASH','duration':20}] if h else []}
 def bad(t): return [scene('falsch-studio',t,'Anderes Studio'),scene('falsch-datum',t,date='2016-10-21'),scene('falsch-szene','Etwas voellig anderes',perf=('Fremde Person',))]
 ALL={}
 def find(q,h):
@@ -39,7 +39,7 @@ class H(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'
     def do_GET(s):
         u=urllib.parse.urlparse(s.path); q=urllib.parse.parse_qs(u.query); print(time.strftime('%H:%M:%S'),s.path[:200],flush=True)
-        if u.path.startswith('/img/'): d=P; t='image/png'
+        if u.path.startswith('/img/'): d=HOCH if 'hoch' in u.path else QUER if 'quer' in u.path else P; t='image/png'
         elif u.path.startswith('/repo/'): d=open('/b'+u.path,'rb').read(); t='application/json' if u.path.endswith('.json') else 'application/zip'
         else:
             t='application/json'; p=u.path.strip('/').split('/')
