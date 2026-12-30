@@ -8,6 +8,6 @@ def make(l):
     for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']:
         if f'/{l}/' in i['Path']: print('TIT',l,'|',i['Path'].split(' ')[-1],'|',i['Name'])
 cfg(); make('T0')
-cfg(UseCustomTitle=True,CustomTitle='{title} [{studio}]'); make('T1')
-cfg(CustomTitleMovie='{title}',CustomTitleJAV='{release_date} {title} - {actors}'); make('T2')
-make('T4')
+cfg(UseCustomTitle=True); make('T1')
+cfg(CustomTitle='',CustomTitleMovie='',CustomTitleJAV=''); make('T2')
+cfg(CustomTitle='{studio}: {title}',CustomTitleMovie='{title} ({studio})',CustomTitleJAV='{release_date} {title}'); make('T3')
