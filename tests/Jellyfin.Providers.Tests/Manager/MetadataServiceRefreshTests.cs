@@ -773,6 +773,33 @@ namespace Jellyfin.Providers.Tests.Manager
             Assert.Equal(stampBefore, item.DateLastRefreshed);
         }
 
+        [Fact]
+        public async Task RefreshMetadata_NewPeople_AreStoredBeforeTheNfoIsWritten()
+        {
+            var item = NewStampedTestItem();
+            var provider = new Mock<IRemoteMetadataProvider<TestItem, ItemLookupInfo>>(MockBehavior.Loose);
+            provider.Setup(p => p.Name).Returns("Provider");
+            provider.Setup(p => p.GetMetadata(It.IsAny<ItemLookupInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<TestItem> { HasMetadata = true, Item = new TestItem(), People = [new PersonInfo { Name = "Jemand" }] });
+
+            bool? wasSaved = null;
+            var libraryManager = new Mock<ILibraryManager>(MockBehavior.Loose);
+            libraryManager.Setup(l => l.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
+            libraryManager.Setup(l => l.UpdatePeopleAsync(item, It.IsAny<IReadOnlyList<PersonInfo>>(), It.IsAny<CancellationToken>()))
+                .Callback(() => wasSaved = item.Saved)
+                .Returns(Task.CompletedTask);
+            var itemRepository = new Mock<IItemRepository>(MockBehavior.Loose);
+            itemRepository.Setup(r => r.ItemExistsAsync(It.IsAny<Guid>())).ReturnsAsync(true);
+
+            await new TestItemMetadataService(libraryManager.Object, NewProviderManager([provider.Object]).Object, itemRepository.Object).RefreshMetadata(
+                item,
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh },
+                CancellationToken.None).ConfigureAwait(true);
+
+            Assert.False(wasSaved);
+            Assert.True(item.Saved);
+        }
+
         private static TestItem NewStampedTestItem()
         {
             var item = new TestItem
@@ -820,6 +847,8 @@ namespace Jellyfin.Providers.Tests.Manager
         internal sealed class TestItem : BaseItem
         {
             public bool Saved { get; private set; }
+
+            public override bool SupportsPeople => true;
 
             public override bool RequiresRefresh() => false;
 
