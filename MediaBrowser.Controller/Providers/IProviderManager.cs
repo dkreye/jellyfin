@@ -219,7 +219,7 @@ namespace MediaBrowser.Controller.Providers
         /// </summary>
         /// <param name="item">The item, a copy that is not stored.</param>
         /// <returns>The function that gets the entries that would contradict, to call with the edited people, or null for the stored ones, once the copy is edited.</returns>
-        Func<IReadOnlyList<PersonInfo>?, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item);
+        Func<IReadOnlyList<PersonInfo>, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item);
 
         /// <summary>
         /// Replaces the entries that describe the title in the existing metadata file of an item that was identified.
