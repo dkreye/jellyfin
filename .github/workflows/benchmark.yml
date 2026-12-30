@@ -22,4 +22,5 @@ jobs:
           python3 bench/tpdb.py http://$(ip):8096 install; docker restart jf >/dev/null
           sudo apt-get install -y gawk >/dev/null 2>&1; sudo python3 bench/out.py http://$(ip):8096 test || true
           docker logs mock > /tmp/mock.log 2>&1; wc -l /tmp/mock.log | sed 's/^/MOCK /'; tail -12 /tmp/mock.log | sed 's/^/MOCK /'
+          docker logs jf 2>&1 | grep -A9 'Error in metadata saver' | cut -c1-260 | head -60 | sed 's/^/SAVER /'
           docker logs jf 2>&1 | grep -E "\[ERR\]|link" | cut -c1-300 | sort | uniq -c | sort -rn | head -20 | sed 's/^/LOG /'
