@@ -7,7 +7,8 @@ def make(l):
     c('POST',f'/Library/VirtualFolders?name={l}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':'/m/'+l}],'EnableRealtimeMonitor':False,'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':[],'ImageFetcherOrder':[]}]}}); scan()
     for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']:
         if f'/{l}/' in i['Path']: print('TIT',l,'|',i['Path'].split(' ')[-1],'|',i['Name'])
-cfg(); make('T0')
+x=c('GET',f'/Plugins/{P}/Configuration'); print('TIT Einstellungen',len(x),sorted(x))
 cfg(UseCustomTitle=True); make('T1')
-cfg(CustomTitle='',CustomTitleMovie='',CustomTitleJAV=''); make('T2')
-cfg(CustomTitle='{studio}: {title}',CustomTitleMovie='{title} ({studio})',CustomTitleJAV='{release_date} {title}'); make('T3')
+cfg(CustomTitle='{title} ({actors}) {release_date}',CustomTitleMovie='',CustomTitleJAV='{studios}: {title}'); make('T2')
+for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=People,Genres')['Items'][:1]: print('TIT Personen',[(p['Name'],p['Type']) for p in i['People']],i['Genres'])
+q=urllib.request.urlopen(B+'/web/ConfigurationPage?name=ThePornDB').read().decode(); print('TIT Seite',len(q),q.count('fieldDescription'),'Unmatched' in q)
