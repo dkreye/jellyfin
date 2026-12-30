@@ -1,5 +1,5 @@
 exec(open('bench/dup.py').read().split("import json\n")[0])
-import json
+import json; os.makedirs('/b/nfoout/aktiv',exist_ok=True)
 A='<movie>\n  <title>Alt</title>\n  <plot>Original</plot>\n</movie>\n'
 V={'Scan':('Default','false'),'Fehlende':('FullRefresh','false'),'Ersetzen':('FullRefresh','true')}
 def rel(n): return f'ro/kop/{n} (2001)/{n} (2001).nfo'
