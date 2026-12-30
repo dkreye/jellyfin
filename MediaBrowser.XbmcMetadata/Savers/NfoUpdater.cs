@@ -44,7 +44,7 @@ internal sealed partial class NfoUpdater
     [
         "title", "sorttitle", "originaltitle", "originallanguage", "plot", "outline", "tagline", "year", "premiered", "enddate",
         "mpaa", "customrating", "ratings", "rating", "criticrating", "genre", "tag", "studio", "country", "trailer",
-        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart", "nomatch"
+        "director", "writer", "actor", "status", "showtitle", "episodeguide", "album", "artist", "art", "thumb", "fanart"
     ];
 
     /// <summary>
@@ -521,6 +521,11 @@ internal sealed partial class NfoUpdater
         foreach (var field in _titleFields)
         {
             Replace(field, fields[field].ToList(), false);
+        }
+
+        foreach (var element in _root.Elements("nomatch"))
+        {
+            element.Value = "false";
         }
 
         var ids = GetIds(current);

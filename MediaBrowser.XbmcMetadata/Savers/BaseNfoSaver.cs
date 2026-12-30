@@ -460,7 +460,7 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
                 if (baseItem is not null)
                 {
-                    AddCommonNodes(baseItem, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager);
+                    AddCommonNodes(baseItem, writer, LibraryManager, UserManager, UserDataManager, ConfigurationManager, isNewFile: true);
                 }
 
                 WriteCustomElements(item, writer);
@@ -638,7 +638,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             IUserManager userManager,
             IUserDataManager userDataRepo,
             IServerConfigurationManager config,
-            IReadOnlyList<PersonInfo>? people = null)
+            IReadOnlyList<PersonInfo>? people = null,
+            bool isNewFile = false)
         {
             var writtenProviderIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -676,6 +677,11 @@ namespace MediaBrowser.XbmcMetadata.Savers
             if (item.IsUnmatched)
             {
                 writer.WriteElementString("nomatch", "true");
+            }
+            else if (isNewFile && item is Movie or Series)
+            {
+                // Easy to find for whoever wants to change it by hand
+                writer.WriteElementString("nomatch", "false");
             }
 
             if (item.LockedFields.Length > 0)

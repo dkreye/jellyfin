@@ -290,11 +290,19 @@ public class NfoUpdaterTests
             NfoUpdater.Update(Before, null, Parse("<title>Neu</title>"), ["ThePornDB"]));
     }
 
-    [Fact]
-    public void Identified_IsNoLongerUnmatched()
+    [Theory]
+    [InlineData("true")]
+    [InlineData("false")]
+    public void Identified_IsNoLongerUnmatched(string value)
         => Assert.Equal(
-            "<movie>\n  <title>Neu</title>\n</movie>",
-            NfoUpdater.Update("<movie>\n  <title>Alt</title>\n  <nomatch>true</nomatch>\n</movie>", null, Parse("<title>Neu</title>")));
+            "<movie>\n  <title>Neu</title>\n  <nomatch>false</nomatch>\n</movie>",
+            NfoUpdater.Update($"<movie>\n  <title>Alt</title>\n  <nomatch>{value}</nomatch>\n</movie>", null, Parse("<title>Neu</title>")));
+
+    [Fact]
+    public void Unmatched_ChangesTheEntryOfANewFile()
+        => Assert.Equal(
+            "<movie>\n  <nomatch>true</nomatch>\n  <title>Alt</title>\n</movie>",
+            NfoUpdater.RemoveMatch("<movie>\n  <nomatch>false</nomatch>\n  <title>Alt</title>\n</movie>", null, "movie", true));
 
     [Fact]
     public void SeveralEpisodes_AreRejected()

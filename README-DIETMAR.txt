@@ -113,7 +113,9 @@ Zuordnung (Fix)
 - "Zuordnung aufheben" entfernt IDs, Online-Angaben und Online-Bilder und
   setzt die Sperre <nomatch>true</nomatch>. Danach suchen weder Scans
   noch Aktualisierungen. Frei wird der Titel durch Identifizieren oder
-  durch Löschen von <nomatch> aus der NFO.
+  indem man <nomatch> in der NFO auf false setzt oder löscht.
+- Neue NFO für Filme und Serien enthalten <nomatch>false</nomatch>, damit
+  sich die Sperre leicht von Hand setzen lässt. Vorhandene bleiben ohne.
 - Eine neue ID in der NFO holt beim nächsten Scan die Online-Daten.
 
 Bilder
