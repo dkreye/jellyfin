@@ -304,6 +304,21 @@ public class NfoUpdaterTests
             "<movie>\n  <nomatch>true</nomatch>\n  <title>Alt</title>\n</movie>",
             NfoUpdater.RemoveMatch("<movie>\n  <nomatch>false</nomatch>\n  <title>Alt</title>\n</movie>", null, "movie", true));
 
+    [Theory]
+    [InlineData("<plot>Neu</plot>", "")]
+    [InlineData("<title>Neu</title>", "title")]
+    [InlineData("", "title")]
+    [InlineData("<title>Alt</title><rating>7</rating>", "rating")]
+    [InlineData("<title>Alt</title><tmdbid>5</tmdbid>", "tmdbid")]
+    [InlineData("<title>Alt</title><genre>Drama</genre><outline>Neu</outline>", "")]
+    public void GetContradictions_OnlyEntriesOfTheNfoAndIds(string current, string expected)
+        => Assert.Equal(
+            expected,
+            string.Join(',', NfoUpdater.GetContradictions(
+                "<movie><title>Alt</title><genre/><ratings><rating name=\"imdb\"><value>5</value></rating></ratings></movie>",
+                Parse("<title>Alt</title>"),
+                Parse(current.Contains("plot", StringComparison.Ordinal) ? "<title>Alt</title>" + current : current))));
+
     [Fact]
     public void SeveralEpisodes_AreRejected()
         => Assert.Throws<XmlException>(() => NfoUpdater.Update(

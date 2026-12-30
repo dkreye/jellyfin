@@ -27,6 +27,28 @@ public static class OutputFolder
     }
 
     /// <summary>
+    /// Checks whether files can be kept in the folder.
+    /// </summary>
+    /// <returns>Whether there is a folder and it may be written.</returns>
+    public static bool IsWritable()
+    {
+        if (GetRoot() is not { } folder)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(Path.Join(folder, Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Gets the path of the changed version of a file.
     /// </summary>
     /// <param name="path">The path of the file.</param>

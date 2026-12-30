@@ -238,12 +238,14 @@ public class ItemLookupController : BaseJellyfinApiController
     /// <response code="204">Match removed.</response>
     /// <response code="400">Items of this type cannot be identified.</response>
     /// <response code="404">Item not found.</response>
+    /// <response code="409">The item is locked or its NFO cannot be written.</response>
     /// <returns>A <see cref="NoContentResult"/>.</returns>
     [HttpPost("Items/{itemId}/Unmatch")]
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> UnmatchItem([FromRoute, Required] Guid itemId, [FromQuery] bool removeLocalImages = false)
     {
         var item = _libraryManager.GetItemById<BaseItem>(itemId, User.GetUserId());
@@ -263,6 +265,11 @@ public class ItemLookupController : BaseJellyfinApiController
             return NoContent();
         }
 
+        if (GetObstacle(item) is { } obstacle)
+        {
+            return Conflict(obstacle);
+        }
+
         _logger.LogInformation("Removing the match of item {ItemId}-{ItemName}: {@ProviderIds}", item.Id, item.Name, item.ProviderIds);
         await _providerManager.UnmatchAsync(item, removeLocalImages, CancellationToken.None).ConfigureAwait(false);
 
@@ -277,6 +284,7 @@ public class ItemLookupController : BaseJellyfinApiController
     /// <param name="replaceAllImages">Optional. Whether or not to replace all images. Default: True.</param>
     /// <response code="204">Item metadata refreshed.</response>
     /// <response code="404">Item not found.</response>
+    /// <response code="409">The item is locked or its NFO cannot be written.</response>
     /// <returns>
     /// A <see cref="Task" /> that represents the asynchronous operation to get the remote search results.
     /// The task result contains an <see cref="NoContentResult"/>.
@@ -285,6 +293,7 @@ public class ItemLookupController : BaseJellyfinApiController
     [Authorize(Policy = Policies.RequiresElevation)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<ActionResult> ApplySearchCriteria(
         [FromRoute, Required] Guid itemId,
         [FromBody, Required] RemoteSearchResult searchResult,
@@ -294,6 +303,11 @@ public class ItemLookupController : BaseJellyfinApiController
         if (item is null)
         {
             return NotFound();
+        }
+
+        if (GetObstacle(item) is { } obstacle)
+        {
+            return Conflict(obstacle);
         }
 
         _logger.LogInformation(
@@ -325,4 +339,10 @@ public class ItemLookupController : BaseJellyfinApiController
 
         return NoContent();
     }
+
+    // The NFO decides which ids an item has, so without it no other ones can be assigned
+    private string? GetObstacle(BaseItem item)
+        => item.IsLocked ? BaseItem.LocalizationManager.GetLocalizedString("MatchLocked")
+            : _providerManager.IsMetadataFileReadOnly(item) ? BaseItem.LocalizationManager.GetLocalizedString("NfoReadOnlyMatch")
+            : null;
 }

@@ -807,7 +807,7 @@ namespace MediaBrowser.Providers.Manager
             var edits = new List<(Guid ItemId, IMetadataFileUpdater Saver, XElement Content)>();
             foreach (var item in items)
             {
-                foreach (var saver in GetMetadataFileUpdaters(item))
+                foreach (var saver in GetMetadataFileUpdaters(item).Where(i => i.HasWritableFile(item)))
                 {
                     try
                     {
@@ -830,6 +830,33 @@ namespace MediaBrowser.Providers.Manager
                     }
                 }
             };
+        }
+
+        /// <inheritdoc/>
+        public bool IsMetadataFileReadOnly(BaseItem item)
+            => GetReadOnlyFiles(item).Any();
+
+        /// <inheritdoc/>
+        public Func<IReadOnlyList<PersonInfo>?, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item)
+        {
+            var files = GetReadOnlyFiles(item).Select(i => (Saver: i, Content: i.GetContent(item))).ToList();
+            return people => files.SelectMany(i => i.Saver.GetContradictions(item, i.Content, i.Saver.GetContent(item, people))).Distinct().ToList();
+        }
+
+        private IEnumerable<IMetadataFileUpdater> GetReadOnlyFiles(BaseItem item)
+        {
+            if (!item.IsFileProtocol)
+            {
+                return [];
+            }
+
+            // One that is not saved cannot be changed either, but one that is not read does not matter
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            return _savers.OfType<IMetadataFileUpdater>()
+                .Where(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, true)
+                    && !libraryOptions.DisabledLocalMetadataReaders.Contains(i.Name, StringComparison.OrdinalIgnoreCase)
+                    && i.HasFileToKeep(item)
+                    && !(i.HasWritableFile(item) && IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataEdit, false)));
         }
 
         /// <inheritdoc/>
@@ -961,7 +988,6 @@ namespace MediaBrowser.Providers.Manager
             }
 
             item.IsUnmatched = true;
-            item.IsUnmatchedInNfo = false;
             await ResetAsync(item, items, i => RemoveMatchedImages(i, true, removeLocalImages), cancellationToken).ConfigureAwait(false);
         }
 

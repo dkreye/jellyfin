@@ -88,8 +88,6 @@ internal static partial class UnmatchedItem
     /// <param name="seasonName">Gets the name of a season without a match.</param>
     public static void Reset(BaseItem item, ILibraryManager libraryManager, Func<Season, string?> seasonName)
     {
-        // A locked item would not read its NFO
-        item.IsLocked = false;
         item.ProviderIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         var (name, year) = GetName(item, libraryManager, seasonName);

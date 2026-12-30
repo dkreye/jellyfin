@@ -121,5 +121,8 @@
     "NameExtraTrailer": "Trailer",
     "NameExtraUnknown": "Extra",
     "NameExtraClip": "Clip",
-    "NameExtraFeaturette": "Hinter den Kulissen"
+    "NameExtraFeaturette": "Hinter den Kulissen",
+    "MatchLocked": "Der Titel ist für Änderungen gesperrt. Hebe zuerst die Sperre auf.",
+    "NfoReadOnlyEdit": "Nicht gespeichert: Die NFO-Datei lässt sich nicht ändern und legt diese Angaben fest: {0}",
+    "NfoReadOnlyMatch": "Die NFO-Datei lässt sich nicht ändern. Deshalb kann die Zuordnung nicht geändert werden."
 }

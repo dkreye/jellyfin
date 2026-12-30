@@ -208,6 +208,20 @@ namespace MediaBrowser.Controller.Providers
         Func<Task> PrepareMetadataFileEdit(IEnumerable<BaseItem> items);
 
         /// <summary>
+        /// Checks whether an item has a metadata file that is read, but cannot be written. Such an item cannot get other ids.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>Whether there is such a file.</returns>
+        bool IsMetadataFileReadOnly(BaseItem item);
+
+        /// <summary>
+        /// Notes the metadata of an item before an edit, to check whether the edit contradicts a metadata file that cannot be written.
+        /// </summary>
+        /// <param name="item">The item, a copy that is not stored.</param>
+        /// <returns>The function that gets the entries that would contradict, to call with the edited people, or null for the stored ones, once the copy is edited.</returns>
+        Func<IReadOnlyList<PersonInfo>?, IReadOnlyList<string>> PrepareReadOnlyCheck(BaseItem item);
+
+        /// <summary>
         /// Replaces the entries that describe the title in the existing metadata file of an item that was identified.
         /// </summary>
         /// <param name="item">The item.</param>

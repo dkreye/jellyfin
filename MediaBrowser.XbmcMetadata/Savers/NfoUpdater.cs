@@ -126,6 +126,33 @@ internal sealed partial class NfoUpdater
     }
 
     /// <summary>
+    /// Gets the entries of an NFO that an edit would contradict. All ids count, even if the NFO does not have them.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <param name="previous">The entries before the edit.</param>
+    /// <param name="current">The entries now.</param>
+    /// <returns>The names of the entries.</returns>
+    public static IReadOnlyList<string> GetContradictions(string nfo, XElement previous, XElement current)
+    {
+        HashSet<string> fields;
+        try
+        {
+            fields = GetFields(Load(Split(nfo, current.Name.LocalName).Xml).Root!).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+        }
+        catch (XmlException)
+        {
+            // Nobody can read it
+            fields = [];
+        }
+
+        return GetChangedFields(previous, current)
+            .Select(i => i.Field)
+            .Where(i => !_onlyExisting.Contains(i) && (fields.Contains(i) || (i is "rating" or "criticrating" && fields.Contains("ratings"))))
+            .Concat(GetChangedIds(previous, current).Select(i => i.Provider + "id"))
+            .ToList();
+    }
+
+    /// <summary>
     /// Removes a wrong match from an NFO.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>
@@ -553,16 +580,8 @@ internal sealed partial class NfoUpdater
 
     private void ReplaceChanges(XElement previous, XElement current)
     {
-        var previousFields = GetFields(previous);
-        var currentFields = GetFields(current);
-        foreach (var field in previousFields.Concat(currentFields).Select(i => i.Key).Distinct(StringComparer.Ordinal).ToList())
+        foreach (var (field, elements) in GetChangedFields(previous, current))
         {
-            var elements = currentFields[field].ToList();
-            if (previousFields[field].Select(GetKey).ToHashSet(StringComparer.Ordinal).SetEquals(elements.Select(GetKey)))
-            {
-                continue;
-            }
-
             _isChanged = true;
             if (field is "rating" or "criticrating" && _root.Elements("ratings").LastOrDefault() is { } ratings)
             {
@@ -574,17 +593,33 @@ internal sealed partial class NfoUpdater
             }
         }
 
+        foreach (var (provider, element) in GetChangedIds(previous, current))
+        {
+            _isChanged = true;
+            SetId(provider, element);
+        }
+    }
+
+    private static List<(string Field, List<XElement> Elements)> GetChangedFields(XElement previous, XElement current)
+    {
+        var previousFields = GetFields(previous);
+        var currentFields = GetFields(current);
+        return previousFields.Concat(currentFields)
+            .Select(i => i.Key)
+            .Distinct(StringComparer.Ordinal)
+            .Where(i => !previousFields[i].Select(GetKey).ToHashSet(StringComparer.Ordinal).SetEquals(currentFields[i].Select(GetKey)))
+            .Select(i => (i, currentFields[i].ToList()))
+            .ToList();
+    }
+
+    private static List<(string Provider, XElement? Element)> GetChangedIds(XElement previous, XElement current)
+    {
         var previousIds = GetIds(previous);
         var currentIds = GetIds(current);
-        foreach (var provider in previousIds.Keys.Union(currentIds.Keys).ToList())
-        {
-            var element = currentIds.GetValueOrDefault(provider);
-            if (!string.Equals(previousIds.GetValueOrDefault(provider)?.Value, element?.Value, StringComparison.Ordinal))
-            {
-                _isChanged = true;
-                SetId(provider, element);
-            }
-        }
+        return previousIds.Keys.Union(currentIds.Keys)
+            .Select(i => (Provider: i, Element: currentIds.GetValueOrDefault(i)))
+            .Where(i => !string.Equals(previousIds.GetValueOrDefault(i.Provider)?.Value, i.Element?.Value, StringComparison.Ordinal))
+            .ToList();
     }
 
     private void Replace(string field, List<XElement> elements, bool keepEqual)

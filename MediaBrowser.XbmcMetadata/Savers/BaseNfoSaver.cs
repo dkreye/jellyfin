@@ -262,6 +262,10 @@ namespace MediaBrowser.XbmcMetadata.Savers
             => ChangeFileAsync(item, nfo => NfoUpdater.Update(nfo, previous, GetContent(item), idKeys), cancellationToken);
 
         /// <inheritdoc />
+        public IReadOnlyList<string> GetContradictions(BaseItem item, XElement previous, XElement current)
+            => GetExistingPath(item) is { } path ? NfoUpdater.GetContradictions(File.ReadAllText(OutputFolder.GetReadPath(path)), previous, current) : [];
+
+        /// <inheritdoc />
         public Task AddMissingIdsAsync(BaseItem item, CancellationToken cancellationToken)
             => ChangeFileAsync(item, nfo => NfoUpdater.AddMissingIds(nfo, GetContent(item)), cancellationToken);
 
@@ -272,8 +276,13 @@ namespace MediaBrowser.XbmcMetadata.Savers
         /// <inheritdoc />
         public bool HasWritableFile(BaseItem item)
         {
-            var path = GetExistingPath(item);
-            return path is not null && (IsWritable(path) || OutputFolder.GetPath(path) is not null);
+            if (GetExistingPath(item) is not { } path)
+            {
+                return false;
+            }
+
+            var readPath = OutputFolder.GetReadPath(path);
+            return IsWritable(readPath) || (!OutputFolder.Contains(readPath) && OutputFolder.IsWritable());
         }
 
         /// <inheritdoc />

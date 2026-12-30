@@ -243,12 +243,10 @@ namespace MediaBrowser.Providers.Manager
                             cancellationToken).ConfigureAwait(false);
                     }
 
-                    // A match is the same whether a user picks it or not. Only an NFO that cannot be changed still wins. Without
-                    // one this just matters for a search for missing data, which would keep the file name as the title.
+                    // A match is the same whether a user picks it or not. Without an NFO this just matters for a search for
+                    // missing data, which would keep the file name as the title.
                     if (result.IsNewlyMatched
-                        && (result.HasLocalMetadata
-                            ? hasMetadataSavers && ProviderManager.HasWritableMetadataFile(item)
-                            : refreshOptions.MetadataRefreshMode == MetadataRefreshMode.FullRefresh && !refreshOptions.ReplaceAllMetadata))
+                        && (result.HasLocalMetadata || (refreshOptions.MetadataRefreshMode == MetadataRefreshMode.FullRefresh && !refreshOptions.ReplaceAllMetadata)))
                     {
                         item.ForcedSortName = null;
                         return await RefreshMetadata(
@@ -915,7 +913,8 @@ namespace MediaBrowser.Providers.Manager
                 await RunCustomProvider(provider, item, logName, options, refreshResult, cancellationToken).ConfigureAwait(false);
             }
 
-            if (item.IsLocked)
+            // Nothing but its NFO changes a locked item
+            if (item.IsLocked && options.SearchResult is not null)
             {
                 return refreshResult;
             }
@@ -932,9 +931,7 @@ namespace MediaBrowser.Providers.Manager
 
             var foundImageTypes = new List<ImageType>();
 
-            IReadOnlyCollection<string> localTags = null;
-            IHasNfoCollections localCollections = null;
-            var nfoTicks = 0L;
+            MetadataResult<TItemType> localResult = null;
 
             // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
             // local metadata saving enabled: the files may be maintained by hand and then win over online data.
@@ -986,9 +983,7 @@ namespace MediaBrowser.Providers.Manager
                             }
 
                             refreshResult.HasLocalMetadata = true;
-                            nfoTicks = localItem.Item.NfoTicks ?? nfoTicks;
-                            localTags = localItem.Item.Tags;
-                            localCollections = localItem.Item as IHasNfoCollections;
+                            localResult = localItem;
                             MergeData(localItem, temp, [], false, true);
                             refreshResult.UpdateType |= ItemUpdateType.MetadataImport;
 
@@ -1011,48 +1006,48 @@ namespace MediaBrowser.Providers.Manager
                 }
             }
 
-            if (refreshResult.HasLocalMetadata)
+            if (localResult is not null)
             {
-                // Deleting the note frees the item. If a user said so while the NFO could not be changed, it never had one.
-                if (item.IsUnmatchedInNfo && !temp.Item.IsUnmatched)
+                // The NFO decides which ids there are. What belongs to another match has to go first.
+                item.IsUnmatched = localResult.Item.IsUnmatched;
+                item.IsLocked &= !localResult.IsUnlocked;
+                if (item is Movie or Series && !item.IsUnmatched)
                 {
-                    item.IsUnmatched = false;
+                    if (!item.IsLocked && UnmatchedItem.IsMatchGone(item, localResult.Item))
+                    {
+                        refreshResult.IsMatchGone = true;
+                        return refreshResult;
+                    }
+
+                    UnmatchedItem.TakeIds(item, localResult.Item);
+                    id.ProviderIds = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase);
                 }
 
-                item.IsUnmatchedInNfo = temp.Item.IsUnmatched;
+                TakeOver(localResult, metadata);
+            }
+            else if (options.SearchResult is null && providers.OfType<ILocalMetadataProvider<TItemType>>().Any())
+            {
+                item.NfoTicks = 0;
             }
 
-            // The NFO decides which ids there are
-            if (refreshResult.HasLocalMetadata
-                && item is Movie or Series
-                && options.SearchResult is null
-                && options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly
-                && !temp.Item.IsUnmatched
-                && !UnmatchedItem.IsUnmatched(item))
+            if (item.IsLocked)
             {
-                if (UnmatchedItem.IsMatchGone(item, temp.Item))
-                {
-                    refreshResult.IsMatchGone = true;
-                    return refreshResult;
-                }
-
-                UnmatchedItem.TakeIds(item, temp.Item);
-                id.ProviderIds = new Dictionary<string, string>(item.ProviderIds, StringComparer.OrdinalIgnoreCase);
-            }
-
-            // Who only fills gaps does not take over what was changed in the NFO, so the next scan has to read it again
-            if (options.SearchResult is null
-                && (options.ReplaceAllMetadata ? options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly : options.MetadataRefreshMode == MetadataRefreshMode.Default)
-                && providers.OfType<ILocalMetadataProvider<TItemType>>().Any())
-            {
-                item.NfoTicks = nfoTicks;
+                return refreshResult;
             }
 
             var hasRemoteMetadata = false;
-            var wasMatched = UnmatchedItem.HasMatch(item) || UnmatchedItem.HasMatch(temp.Item);
+            var wasMatched = UnmatchedItem.HasMatch(item);
             var localMatches = UnmatchedItem.GetMatches(temp.Item).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var isLocalLocked = temp.Item.IsLocked;
-            var isUnmatched = temp.Item.IsUnmatched || UnmatchedItem.IsUnmatched(item);
+            var isUnmatched = UnmatchedItem.IsUnmatched(item);
+
+            // An id that cannot be written into the NFO must not be assigned
+            var isReadOnly = localResult is not null && item is Movie or Series && ProviderManager.IsMetadataFileReadOnly(item);
+            var isSearchForbidden = isUnmatched || (isReadOnly && localMatches.Count == 0);
+            if (isSearchForbidden && !isUnmatched)
+            {
+                Logger.LogInformation("The NFO of {Item} has no id and cannot be changed, so no online database is asked", logName);
+            }
+
             if (isUnmatched)
             {
                 // Read from the path, which no provider will do again
@@ -1063,7 +1058,7 @@ namespace MediaBrowser.Providers.Manager
                 item.ProviderIds.Clear();
             }
 
-            if (!isLocalLocked && !isUnmatched && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
+            if (!isSearchForbidden && (options.ReplaceAllMetadata || options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly))
             {
                 var remoteProviders = providers.OfType<IRemoteMetadataProvider<TItemType, TIdType>>();
 
@@ -1077,6 +1072,14 @@ namespace MediaBrowser.Providers.Manager
                 var remoteResult = await ExecuteRemoteProviders(temp, logName, false, id, remoteProviders, cancellationToken).ConfigureAwait(false);
 
                 hasRemoteMetadata = remoteResult.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
+                if (isReadOnly)
+                {
+                    foreach (var key in UnmatchedItem.GetMatches(temp.Item).Where(i => !localMatches.Contains(i)).ToList())
+                    {
+                        temp.Item.ProviderIds.Remove(key);
+                    }
+                }
+
                 if (options.SearchResult is null && item is Movie or Series)
                 {
                     refreshResult.IsNewlyMatched = !wasMatched && UnmatchedItem.HasMatch(temp.Item);
@@ -1095,12 +1098,6 @@ namespace MediaBrowser.Providers.Manager
             {
                 if (refreshResult.UpdateType > ItemUpdateType.None)
                 {
-                    // The stored collections would fill the gap if the NFO names none any more
-                    if (localCollections is not null && item is IHasNfoCollections itemCollections)
-                    {
-                        IHasNfoCollections.Leave(itemCollections, localCollections);
-                    }
-
                     if (options.SearchResult is not null)
                     {
                         KeepNfoEntries(item, temp.Item);
@@ -1117,23 +1114,10 @@ namespace MediaBrowser.Providers.Manager
                         MergeData(metadata, temp, [], false, false);
                     }
 
-                    if (isLocalLocked)
-                    {
-                        MergeData(temp, metadata, item.LockedFields, true, true);
-                    }
-                    else
-                    {
-                        var shouldReplace = (options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly && options.ReplaceAllMetadata)
-                            // Case for Scan for new and updated files
-                            || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
-                        MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
-                    }
-
-                    // Tags are only ever added above, but an item has to leave a collection when its tag is removed
-                    if (localTags is not null && !item.LockedFields.Contains(MetadataField.Tags))
-                    {
-                        item.Tags = TagCollection.RemoveStale(item.Tags, localTags);
-                    }
+                    var shouldReplace = (options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly && options.ReplaceAllMetadata)
+                        // Case for Scan for new and updated files
+                        || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
+                    MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
                 }
             }
 
@@ -1143,6 +1127,32 @@ namespace MediaBrowser.Providers.Manager
             }
 
             return refreshResult;
+        }
+
+        /// <summary>
+        /// Gives an item everything its NFO says, even if a field is locked. What the NFO does not have stays as it is.
+        /// </summary>
+        private void TakeOver(MetadataResult<TItemType> nfo, MetadataResult<TItemType> metadata)
+        {
+            var item = metadata.Item;
+            var tags = nfo.Item.Tags;
+
+            // The stored collections would fill the gap if the NFO names none any more
+            if (nfo.Item is IHasNfoCollections collections && item is IHasNfoCollections itemCollections)
+            {
+                IHasNfoCollections.Leave(itemCollections, collections);
+            }
+
+            nfo.Item.Path = item.Path;
+            nfo.Item.PreferredMetadataCountryCode ??= item.PreferredMetadataCountryCode;
+            nfo.Item.PreferredMetadataLanguage ??= item.PreferredMetadataLanguage;
+            nfo.Item.DateModified = item.DateModified;
+            MergeData(metadata, nfo, [], false, false);
+            MergeData(nfo, metadata, [], true, true);
+
+            // An item has to leave a collection when its tag is removed
+            item.Tags = TagCollection.RemoveStale(item.Tags, tags);
+            item.NfoTicks = nfo.Item.NfoTicks ?? 0;
         }
 
         /// <inheritdoc />

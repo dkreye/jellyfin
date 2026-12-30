@@ -39,6 +39,11 @@ namespace MediaBrowser.Controller.Providers
         public T Item { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether an NFO says that the item is not locked. It may also say nothing.
+        /// </summary>
+        public bool IsUnlocked { get; set; }
+
+        /// <summary>
         /// Gets or sets the language the fetched metadata is in.
         /// </summary>
         public string ResultLanguage { get; set; }

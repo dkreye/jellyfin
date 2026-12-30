@@ -121,5 +121,8 @@
     "TaskMoveTrickplayImages": "Migrate Trickplay Image Location",
     "TaskMoveTrickplayImagesDescription": "Moves existing trickplay files according to the library settings.",
     "CleanupUserDataTask": "User data cleanup task",
-    "CleanupUserDataTaskDescription": "Cleans all user data (Watch state, favorite status etc) from media that is no longer present for at least 90 days."
+    "CleanupUserDataTaskDescription": "Cleans all user data (Watch state, favorite status etc) from media that is no longer present for at least 90 days.",
+    "MatchLocked": "The item is locked against changes. Remove the lock first.",
+    "NfoReadOnlyEdit": "Not saved: the NFO file cannot be changed and defines these entries: {0}",
+    "NfoReadOnlyMatch": "The NFO file cannot be changed, so the match cannot be changed either."
 }

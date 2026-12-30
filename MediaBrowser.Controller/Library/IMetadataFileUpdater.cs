@@ -38,6 +38,15 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     Task UpdateAsync(BaseItem item, XElement? previous, IEnumerable<string>? idKeys, CancellationToken cancellationToken);
 
     /// <summary>
+    /// Gets the entries of the existing file that an edit would contradict. All ids count, even if the file does not have them.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="previous">The entries before the edit.</param>
+    /// <param name="current">The entries now.</param>
+    /// <returns>The names of the entries.</returns>
+    IReadOnlyList<string> GetContradictions(BaseItem item, XElement previous, XElement current);
+
+    /// <summary>
     /// Adds the ids to the existing file of an item that it does not have yet.
     /// </summary>
     /// <param name="item">The item.</param>
