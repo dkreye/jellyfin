@@ -8,7 +8,19 @@ def bad(t): return [scene('falsch-studio',t,'Anderes Studio'),scene('falsch-datu
 ALL={}
 def find(q,h):
     n=re.sub('[^a-z0-9]','',q.lower())
-    if 'zweitstudio' in n: r=[] if 'suche' in n else bad('x')+[scene('ok-T6','Zweite Suche',site='Zweitstudio')]
+    if re.match('twin[a-g]',n.split('zwilling')[-1]) or 'zwilling' in n:
+        k=re.search('zwilling([a-g])',n); second=not h
+        def tw(site,hh=None,net=None,title=None,perf=('Riley Nixon','Tommy Pistol')):
+            x=scene(site.replace(' ','').lower()+'-'+kk,title or 'Zwilling '+kk+' Wants Something',site,'2017-01-04',perf,hh); x['site']['network']={'id':9,'name':net} if net else None; x['site']['network_id']=9 if net else None; return x
+        kk=k[1].upper()
+        if kk=='A': r=[tw('Teenage Anal Sluts',h),tw('Analized',h)]
+        elif kk=='C': r=[tw('Teenage Anal Sluts',None,'Analized'),tw('Analized')]
+        elif kk=='D': r=[tw('Teenage Anal Sluts',h)]
+        elif kk=='E': r=[tw('Analized',h),tw('Teenage Anal Sluts',h)]
+        elif kk=='F': r=[tw('Teenage Anal Sluts',None,'Analized',title='Ganz andere Worte hier'),tw('Analized',title='Ganz andere Worte hier')]
+        else: r=[tw('Teenage Anal Sluts',h)]
+    elif n.startswith('analized20170104'): r=[scene('teenageanalsluts-B','Zwilling B Wants Something','Teenage Anal Sluts','2017-01-04',('Riley Nixon',)),scene('analized-B','Zwilling B Wants Something','Analized','2017-01-04',('Riley Nixon',)),scene('analized-x','Voellig andere Szene','Analized','2017-01-04',('Fremde Person',))]
+    elif 'zweitstudio' in n: r=[] if 'suche' in n else bad('x')+[scene('ok-T6','Zweite Suche',site='Zweitstudio')]
     elif 'hashfall' in n: r=bad('Hashfall')+[scene('ok-T4','Ganz anderer Name','Egal','2001-01-01',('Wer',),h)]
     elif 'darsteller' in n: r=bad('Darsteller')+[scene('ok-T2','Voellig neu betitelt')]
     elif 'niemand' in n: r=bad('Niemand')
