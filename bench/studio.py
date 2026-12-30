@@ -15,7 +15,15 @@ def show2(w,l):
     for k in KIND:
         n=f'{base(k)}/{l}/{nm(l,k)}/{nm(l,k)}.nfo'; o='/b/nfoout'+n.replace('/b/ro','/ro'); q=o if os.path.exists(o) else n; x=open(q).read() if os.path.exists(q) else None; i=its[nm(l,k)]
         print('STU',w,'|',k,'| Studio',[s['Name'] for s in i['Studios']],'|','keine NFO' if x is None else ('Ausgang' if q==o else 'NFO')+' studio='+str(re.findall('<studio>(.*?)<',x))+' set='+str(re.findall(r'<set[^>]*>\s*(?:<name>)?([^<]*)',x)))
-def full(l): c('POST',f'/Items/{lid(l)}/Refresh?Recursive=true&ImageRefreshMode=Default&MetadataRefreshMode=FullRefresh&ReplaceAllMetadata=false'); time.sleep(40)
-cfg(CreateStudioCollections=False); make('S0'); scan(); show2('Option aus, Scan','S0')
-cfg(CreateStudioCollections=True); scan(); show2('Option an, normaler Scan','S0'); full('S0'); show2('Option an, fehlende Metadaten suchen','S0')
-make('S1'); scan(); show2('Option von Anfang an, erster Scan','S1')
+W=[('scan','Default','Default','false'),('fehlende','FullRefresh','FullRefresh','false'),('ersetzen','FullRefresh','FullRefresh','true')]
+def ref(i,v): return c('POST',f'/Items/{i}/Refresh?Recursive=true&ImageRefreshMode={v[2]}&MetadataRefreshMode={v[1]}&ReplaceAllImages=false&RegenerateTrickplay=false&ReplaceAllMetadata={v[3]}')
+cfg(CreateStudioCollections=False)
+for n in range(6): make(f'S{n}')
+scan(); cfg(CreateStudioCollections=True)
+for n in range(6):
+    l=f'S{n}'; v=W[n%3]
+    if n<3: ref(lid(l),v)
+    else:
+        for i in c('GET',f'/Items?userId={U}&ParentId={lid(l)}&Recursive=true&IncludeItemTypes=Movie')['Items']: ref(i['Id'],v)
+time.sleep(100)
+for n in range(6): show2(('Bibliothek ' if n<3 else 'einzeln ')+W[n%3][0],f'S{n}')
