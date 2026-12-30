@@ -14,7 +14,8 @@ jobs:
         run: |
           set -e
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u x --password-stdin
-          PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; docker pull -q $PLUS
+          PLUS=ghcr.io/dkreye/jellyfin:12.4-plus; docker pull -q $PLUS || PLUS=jellyfin/jellyfin:12.4; docker pull -q $PLUS; echo "GL Image $PLUS"
+          TK=$(curl -s -u "x:${{ secrets.GITHUB_TOKEN }}" 'https://ghcr.io/token?scope=repository:dkreye/jellyfin:pull&service=ghcr.io' | jq -r .token); echo "GL Tags $(curl -s -H "Authorization: Bearer $TK" https://ghcr.io/v2/dkreye/jellyfin/tags/list | head -c 400)"
           sudo mkdir -p /b; sudo chmod 777 /b; docker run --rm -v /b:/b --entrypoint /usr/lib/jellyfin-ffmpeg/ffmpeg $PLUS -v error -f lavfi -i testsrc=d=20:s=640x360 -c:v libx264 /b/v.mkv; sudo chown -R $USER /b
           mkdir -p /b/tls /b/ro /b/nfoout; cd /b/tls; openssl req -x509 -newkey rsa:2048 -nodes -keyout s.key -out s.pem -days 3 -subj /CN=api.theporndb.net -addext subjectAltName=DNS:api.theporndb.net 2>/dev/null; cat /etc/ssl/certs/ca-certificates.crt s.pem > alle.pem; cd -
           docker network create n; docker run -d --name mock --network n --network-alias api.theporndb.net -v /b:/b -v $PWD/bench:/r python:3-alpine python -u /r/mock.py; sleep 3; docker logs mock
