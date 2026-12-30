@@ -58,3 +58,4 @@ open(p,'w').write(t.replace('</movie>','  <nomatch>true</nomatch>\n</movie>')); 
 open(p,'w').write(t); os.rename('/b/nfoout/weg','/b/nfoout/aktiv'); scan(); time.sleep(20); show('FEST nomatch weg, Ausgangsordner da',F); 
 c('POST',f"/Items/{I['Ohne ID']}/Refresh?MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=false"); time.sleep(20); W2=W
 print('ID FEST Ohne ID mit Ausgangsordner',c('GET',f"/Users/{U}/Items/{I['Ohne ID']}")['ProviderIds'],os.path.exists(forg('Ohne ID').replace('/b/ro','/b/nfoout/aktiv/ro')))
+print('ID FEST Ende',{k:(lambda x:(x['Name'],x['ProviderIds'],x.get('LockData')))(c('GET',f"/Users/{U}/Items/{I[k]}")) for k in F})
