@@ -12,6 +12,7 @@ O={'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'Metada
 c('POST','/Library/VirtualFolders?name=sp&collectionType=movies&refreshLibrary=false',{'LibraryOptions':dict(O,PathInfos=[{'Path':'/m/sp'}],TypeOptions=[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':['ThePornDB'],'ImageFetcherOrder':['ThePornDB']}])})
 c('POST','/Library/VirtualFolders?name=se&collectionType=tvshows&refreshLibrary=false',{'LibraryOptions':dict(O,PathInfos=[{'Path':'/m/se'}],TypeOptions=[{'Type':t,'MetadataFetchers':[],'MetadataFetcherOrder':[],'ImageFetchers':[],'ImageFetcherOrder':[]} for t in ('Series','Season','Episode')])})
 def show(w,ks=W):
+    print('SP UHR',time.strftime('%H:%M:%S'),w,flush=True)
     for k in ks:
         x=c('GET',f"/Users/{U}/Items/{I[k]}"); t=open(f(k)).read() if os.path.exists(f(k)) else ''
         print('SP',w,'|',k,'|',x['Name'],x['ProviderIds'],'Sperre',x.get('LockData'),'unmatched',x.get('IsUnmatched'),'Leute',len(x['People']),'| NFO',re.findall('<(?:lockdata|nomatch|theporndbid|title|plot)>[^<]*',t),flush=True)
