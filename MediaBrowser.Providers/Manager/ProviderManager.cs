@@ -1091,7 +1091,13 @@ namespace MediaBrowser.Providers.Manager
             try
             {
                 _libraryMonitor.ReportFileSystemChangeBeginning(path);
+                var nfoTicks = item.NfoTicks;
                 await change().ConfigureAwait(false);
+                if (item.NfoTicks != nfoTicks)
+                {
+                    // The item was stored before
+                    await item.UpdateToRepositoryAsync(ItemUpdateType.MetadataImport, CancellationToken.None).ConfigureAwait(false);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -24,6 +24,11 @@ namespace MediaBrowser.XbmcMetadata.Providers
         /// <inheritdoc />
         public string Name => BaseNfoSaver.SaverName;
 
+        /// <summary>
+        /// Gets a value indicating whether the file is that of the item and not of its parent. Only this one can be tracked.
+        /// </summary>
+        protected virtual bool IsFileOfItem => true;
+
         /// <inheritdoc />
         public Task<MetadataResult<T>> GetMetadata(
             ItemInfo info,
@@ -49,6 +54,11 @@ namespace MediaBrowser.XbmcMetadata.Providers
                 };
 
                 Fetch(result, path, cancellationToken);
+                if (IsFileOfItem)
+                {
+                    result.Item.NfoTicks = _fileSystem.GetLastWriteTimeUtc(file).Ticks;
+                }
+
                 result.HasMetadata = true;
             }
             catch (FileNotFoundException)
@@ -67,16 +77,26 @@ namespace MediaBrowser.XbmcMetadata.Providers
         public bool HasChanged(BaseItem item, IDirectoryService directoryService)
         {
             var file = GetXmlFile(new ItemInfo(item), directoryService);
+            var fileTime = file?.Exists is true ? _fileSystem.GetLastWriteTimeUtc(file) : (DateTime?)null;
 
-            if (file?.Exists is not true)
+            bool hasChanged;
+            if (IsFileOfItem && item.NfoTicks is { } ticks)
             {
-                return false;
+                // Any other time counts: a file that was moved here or that is no longer hidden by its changed version may be older
+                hasChanged = fileTime is not null && fileTime.Value.Ticks != ticks;
+            }
+            else
+            {
+                // 1 minute tolerance to avoid detecting our own file writes
+                hasChanged = fileTime - item.DateLastSaved > TimeSpan.FromMinutes(1);
             }
 
-            var fileTime = _fileSystem.GetLastWriteTimeUtc(file);
+            if (IsFileOfItem && !hasChanged)
+            {
+                item.NfoTicks = fileTime?.Ticks ?? 0;
+            }
 
-            // 1 minute tolerance to avoid detecting our own file writes
-            return (fileTime - item.DateLastSaved) > TimeSpan.FromMinutes(1);
+            return hasChanged;
         }
 
         protected abstract void Fetch(MetadataResult<T> result, string path, CancellationToken cancellationToken);

@@ -104,6 +104,9 @@ NFO-Dateien
   am Ende.
 - Identifizieren ersetzt alle Angaben zum Titel, aber nicht <edition>,
   <userrating> und eigene <set>.
+- Ein Scan liest jede NFO neu, deren Änderungszeit eine andere ist als
+  beim letzten Lesen, auch eine ältere, zum Beispiel nach rsync oder mv.
+  "Nach fehlenden Metadaten suchen" füllt nur Lücken.
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
 
 Zuordnung (Fix)
@@ -130,6 +133,8 @@ Ausgangsordner für schreibgeschützte Medien (JELLYFIN_OUTPUT_DIR)
   dort nicht.
 - Übernehmen: Dateien über die Originale verschieben, danach die
   Bibliothek scannen.
+- Die NFO dort lassen sich bearbeiten oder löschen. Nach dem nächsten
+  Scan gilt der neue Stand oder wieder das Original.
 - Bilder aus dem internen Ordner kommen beim Aktualisieren dorthin.
 - "Zuordnung aufheben" löscht die Bilder dort, nicht die Originale.
 

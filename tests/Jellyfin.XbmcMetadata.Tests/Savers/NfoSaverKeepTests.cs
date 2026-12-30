@@ -4,14 +4,17 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using MediaBrowser.Common.Configuration;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
+using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.IO;
+using MediaBrowser.XbmcMetadata.Providers;
 using MediaBrowser.XbmcMetadata.Savers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -121,6 +124,61 @@ public sealed class NfoSaverKeepTests : IDisposable
 
         // Would otherwise get into existing files
         Assert.Equal(isUnmatched ? 1 : 0, saver.GetContent(movie).Elements("nomatch").Count());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OwnChange_IsOnlyKnownIfTheFileWasReadBefore(bool wasRead)
+    {
+        var path = Path.Combine(_folder, "Film.nfo");
+        await File.WriteAllTextAsync(path, "<movie>\n  <title>Alt</title>\n</movie>\n", TestContext.Current.CancellationToken);
+        File.SetLastWriteTimeUtc(path, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var before = wasRead ? File.GetLastWriteTimeUtc(path).Ticks : 5;
+
+        var saver = CreateMovieSaver();
+        var movie = new Movie { Path = Path.Combine(_folder, "Film.mkv"), Name = "Alt", NfoTicks = before };
+        var previous = saver.GetContent(movie);
+        movie.Name = "Neu";
+        await saver.UpdateAsync(movie, previous, null, TestContext.Current.CancellationToken);
+        Assert.Equal(wasRead ? File.GetLastWriteTimeUtc(path).Ticks : before, movie.NfoTicks);
+
+        // The item gets the collection when the file is read
+        var known = movie.NfoTicks;
+        await saver.AddCollectionAsync(movie, "Studio", TestContext.Current.CancellationToken);
+        Assert.Equal(known, movie.NfoTicks);
+    }
+
+    [Theory]
+    [InlineData(null, 0, 0, false, true)]
+    [InlineData(null, 0, 2, true, false)]
+    [InlineData(null, 0, null, false, true)]
+    [InlineData(0, 0, 0, false, true)]
+    [InlineData(0, 0, 1, true, false)]
+    [InlineData(0, 0, -9, true, false)]
+    [InlineData(0, 0, null, false, true)]
+    public void HasChanged_AnyOtherTimeCounts(int? readMinutes, int savedMinutes, int? fileMinutes, bool expected, bool isKnownAfterwards)
+    {
+        var time = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        long? GetTicks(int? minutes) => minutes is null ? null : time.AddMinutes(minutes.Value).Ticks;
+        var file = fileMinutes is null ? null : new FileSystemMetadata { Exists = true, LastWriteTimeUtc = time.AddMinutes(fileMinutes.Value) };
+        var directoryService = new Mock<IDirectoryService>();
+        directoryService.Setup(i => i.GetFile(It.IsAny<string>())).Returns((string path) => path.EndsWith("Film.nfo", StringComparison.Ordinal) ? file : null);
+        var fileSystem = new Mock<IFileSystem>();
+        fileSystem.Setup(i => i.GetLastWriteTimeUtc(It.IsAny<FileSystemMetadata>())).Returns((FileSystemMetadata i) => i.LastWriteTimeUtc);
+        var provider = new MovieNfoProvider(
+            NullLogger<MovieNfoProvider>.Instance,
+            fileSystem.Object,
+            Mock.Of<IConfigurationManager>(),
+            Mock.Of<IProviderManager>(),
+            Mock.Of<IUserManager>(),
+            Mock.Of<IUserDataManager>(),
+            directoryService.Object);
+        var read = GetTicks(readMinutes);
+        var movie = new Movie { Path = Path.Combine(_folder, "Film.mkv"), DateLastSaved = time.AddMinutes(savedMinutes), NfoTicks = read };
+
+        Assert.Equal(expected, provider.HasChanged(movie, directoryService.Object));
+        Assert.Equal(isKnownAfterwards ? GetTicks(fileMinutes) ?? 0 : read, movie.NfoTicks);
     }
 
     [Fact]

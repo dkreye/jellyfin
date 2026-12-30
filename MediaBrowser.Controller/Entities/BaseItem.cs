@@ -649,6 +649,12 @@ namespace MediaBrowser.Controller.Entities
         public bool IsUnmatchedInNfo { get; set; }
 
         /// <summary>
+        /// Gets or sets the modification time of the NFO whose content the item has. 0 if there was none, null if it is not known.
+        /// </summary>
+        /// <value>The ticks in UTC.</value>
+        public long? NfoTicks { get; set; }
+
+        /// <summary>
         /// Gets the "userrating" of the NFO. Null when there is none.
         /// </summary>
         /// <value>The rating, 0-10.</value>

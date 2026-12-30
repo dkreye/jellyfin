@@ -237,6 +237,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
                 await SaveToFileAsync(memoryStream, path, cancellationToken).ConfigureAwait(false);
             }
+
+            item.NfoTicks = GetTicks(path);
         }
 
         /// <inheritdoc />
@@ -290,7 +292,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
                 await ChangeFileAsync(
                     item,
                     nfo => NfoUpdater.AddSet(nfo, GetRootElementName(item), GetSet(name, null), online.Select(i => GetSet(i.Name, i.TmdbId))),
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    isItemUpToDate: false).ConfigureAwait(false);
                 return false;
             }
 
@@ -342,7 +345,14 @@ namespace MediaBrowser.XbmcMetadata.Savers
         private string? GetExistingPath(BaseItem item)
             => GetReadPaths(item).FirstOrDefault(i => File.Exists(OutputFolder.GetReadPath(i)));
 
-        private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken)
+        private static long GetTicks(string path)
+        {
+            var file = new FileInfo(path);
+            return (file.ResolveLinkTarget(true) ?? file).LastWriteTimeUtc.Ticks;
+        }
+
+        // If the item does not have the change yet, the next scan has to read the file
+        private async Task ChangeFileAsync(BaseItem item, Func<string, string> change, CancellationToken cancellationToken, bool isItemUpToDate = true)
         {
             var originalPath = GetExistingPath(item);
             if (originalPath is null)
@@ -351,6 +361,9 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             var path = OutputFolder.GetReadPath(originalPath);
+
+            // Somebody else may have changed the file since it was read
+            isItemUpToDate &= item.NfoTicks == GetTicks(path);
             var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
             var preamble = Encoding.UTF8.GetPreamble();
             var hasPreamble = bytes.AsSpan().StartsWith(preamble);
@@ -388,6 +401,10 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             await SaveToFileAsync(stream, path, cancellationToken).ConfigureAwait(false);
+            if (isItemUpToDate)
+            {
+                item.NfoTicks = GetTicks(path);
+            }
         }
 
         private async Task SaveToFileAsync(Stream stream, string path, CancellationToken cancellationToken)

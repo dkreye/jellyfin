@@ -331,6 +331,29 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData(MetadataRefreshMode.Default, false, 2)]
+        [InlineData(MetadataRefreshMode.FullRefresh, true, 2)]
+        [InlineData(MetadataRefreshMode.FullRefresh, false, 1)]
+        [InlineData(MetadataRefreshMode.ValidationOnly, false, 1)]
+        public async Task RefreshWithProviders_ReadNfo_IsOnlyKnownIfItWasTakenOver(MetadataRefreshMode mode, bool replaceAll, long expected)
+        {
+            var item = new Movie { Name = "Alt", NfoTicks = 1 };
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = "Neu", NfoTicks = 2 } });
+
+            await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = mode, ReplaceAllMetadata = replaceAll },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(expected, item.NfoTicks);
+            Assert.Equal(expected == 2 ? "Neu" : "Alt", item.Name);
+        }
+
+        [Theory]
         [InlineData(true, false)]
         [InlineData(false, true)]
         public async Task RefreshWithProviders_NoteDeletedFromNfo_SearchesAgain(bool wasNotedInNfo, bool isStillUnmatched)

@@ -179,8 +179,15 @@ namespace MediaBrowser.Providers.Manager
             // Next run metadata providers
             if (refreshOptions.MetadataRefreshMode != MetadataRefreshMode.None)
             {
+                var nfoTicks = item.NfoTicks;
                 var providers = GetProviders(item, libraryOptions, refreshOptions, isFirstRefresh, requiresRefresh)
                     .ToList();
+
+                if (item.NfoTicks != nfoTicks)
+                {
+                    // Known from now on
+                    updateType |= ItemUpdateType.MetadataImport;
+                }
 
                 if (providers.Count > 0 || isFirstRefresh || requiresRefresh)
                 {
@@ -919,6 +926,7 @@ namespace MediaBrowser.Providers.Manager
 
             IReadOnlyCollection<string> localTags = null;
             IHasNfoCollections localCollections = null;
+            var nfoTicks = 0L;
 
             // Do not execute local providers if we are identifying. Unlike upstream they do run when replacing with
             // local metadata saving enabled: the files may be maintained by hand and then win over online data.
@@ -970,6 +978,7 @@ namespace MediaBrowser.Providers.Manager
                             }
 
                             refreshResult.HasLocalMetadata = true;
+                            nfoTicks = localItem.Item.NfoTicks ?? nfoTicks;
                             localTags = localItem.Item.Tags;
                             localCollections = localItem.Item as IHasNfoCollections;
                             MergeData(localItem, temp, [], false, true);
@@ -1003,6 +1012,14 @@ namespace MediaBrowser.Providers.Manager
                 }
 
                 item.IsUnmatchedInNfo = temp.Item.IsUnmatched;
+            }
+
+            // Who only fills gaps does not take over what was changed in the NFO, so the next scan has to read it again
+            if (options.SearchResult is null
+                && (options.ReplaceAllMetadata ? options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly : options.MetadataRefreshMode == MetadataRefreshMode.Default)
+                && providers.OfType<ILocalMetadataProvider<TItemType>>().Any())
+            {
+                item.NfoTicks = nfoTicks;
             }
 
             var hasRemoteMetadata = false;
