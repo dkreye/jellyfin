@@ -24,8 +24,12 @@ internal sealed class CertainMatch
     {
         _isSeries = info is SeriesInfo;
 
-        // The folder often has the original title and the file the translated one
-        var names = new List<string?> { info.Name };
+        // The folder often has the original title and the file the translated one.
+        // Without its own folder, and always for a series, the name is the title, maybe that of a former wrong match.
+        var isFolderName = string.IsNullOrEmpty(info.Path)
+            || string.Equals(info.Name, Path.GetFileName(info.Path), StringComparison.Ordinal)
+            || (!_isSeries && string.Equals(info.Name, Path.GetFileName(Path.GetDirectoryName(info.Path)), StringComparison.Ordinal));
+        var names = new List<string?> { isFolderName ? info.Name : _isSeries ? Path.GetFileName(info.Path) : null };
         if (!_isSeries && !Path.GetExtension(info.Path.AsSpan()).Contains(' '))
         {
             names.Add(Path.GetFileNameWithoutExtension(info.Path));
@@ -37,7 +41,7 @@ internal sealed class CertainMatch
             .Where(i => !string.IsNullOrWhiteSpace(i.Name))
             .ToList();
         Names = parsed.Select(i => i.Name).DistinctBy(Normalize).ToList();
-        Year = info.Year ?? parsed.Select(i => i.Year).FirstOrDefault(i => i.HasValue);
+        Year = parsed.Select(i => i.Year).FirstOrDefault(i => i.HasValue) ?? info.Year;
     }
 
     /// <summary>

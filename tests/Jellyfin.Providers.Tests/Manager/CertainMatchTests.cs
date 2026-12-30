@@ -55,6 +55,21 @@ public class CertainMatchTests
     }
 
     [Fact]
+    public void TitleOfFormerMatch_DoesNotCount()
+    {
+        var results = new List<Result> { new("Titel 2", null, 2022), new("Titel", null, 2010) };
+
+        // Several movies in one folder
+        var movie = Create(new MovieInfo { Name = "Titel 2", Year = 2022, Path = "/media/Titel (2022).mkv" });
+        Assert.Equal(["Titel"], movie.Names);
+        Assert.Null(movie.Find(results, i => [i.Title], i => i.Year));
+
+        var series = Create(new SeriesInfo { Name = "Titel 2", Year = 2022, Path = "/media/Titel (2010)" });
+        Assert.Equal(["Titel"], series.Names);
+        Assert.Same(results[1], series.Find(results, i => [i.Title], i => i.Year));
+    }
+
+    [Fact]
     public void Names_AreFolderAndFile()
     {
         Assert.Equal(["Sorcerer", "Atemlos vor Angst"], Create(new MovieInfo { Name = "Sorcerer (1977)", Path = "/media/Sorcerer (1977)/Atemlos vor Angst (1977).mkv" }).Names);
