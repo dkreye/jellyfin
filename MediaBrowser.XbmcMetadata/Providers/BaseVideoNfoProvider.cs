@@ -55,6 +55,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
             result.People = tmpItem.People;
             result.Images = tmpItem.Images;
             result.RemoteImages = tmpItem.RemoteImages;
+            result.IsUnlocked = tmpItem.IsUnlocked;
         }
 
         /// <inheritdoc />
