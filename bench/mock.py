@@ -30,6 +30,7 @@ class H(http.server.BaseHTTPRequestHandler):
                 r={'data':find(q.get('parse',[''])[0],q.get('hash',[''])[0])}
             elif len(p)==2 and p[1].startswith('ohne'): r={'data':scene(p[1],site='')}
             elif len(p)==2 and p[0] in ('scenes','movies','jav'): r={'data':ALL.get(p[1]) or (scene(p[1],site='Zweitstudio') if p[1].startswith('zweit') else scene(p[1]))}
+            elif len(p)==2 and p[0]=='performers': r={'data':{'id':p[1],'_id':1,'name':'Crystal Rae','disambiguation':None,'Bio':'Text zur Person.','aliases':[],'face':None,'image':None,'posters':[],'extras':{'birthday':'1994-03-12','birthplace':'Prag','measurements':'34C-25-36','tattoos':'Rose','piercings':None}}}
             else: r={'data':[]}
             d=json.dumps(r).encode()
         s.send_response(200); s.send_header('Content-Type',t); s.send_header('Content-Length',str(len(d))); s.end_headers(); s.wfile.write(d)
