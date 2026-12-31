@@ -3,6 +3,8 @@ using AutoFixture;
 using AutoFixture.AutoMoq;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Configuration;
 using MediaBrowser.Model.Entities;
@@ -91,26 +93,47 @@ public class FFProbeVideoInfoTests
         Assert.Equal(new DateTime(2016, 5, 4, 0, 0, 0, DateTimeKind.Utc), video.PremiereDate);
     }
 
-    [Fact]
-    public void FetchEmbeddedInfo_Movie_IgnoresContainerDates()
+    [Theory]
+    [InlineData(typeof(Movie), false, null)]
+    [InlineData(typeof(Movie), true, null)]
+    [InlineData(typeof(Episode), false, null)]
+    [InlineData(typeof(Episode), true, 7)]
+    public void FetchEmbeddedInfo_MovieOrEpisode_TakesOnlyWhatIsSwitchedOn(Type type, bool isSwitchedOn, int? expectedNumber)
     {
-        var movie = new MediaBrowser.Controller.Entities.Movies.Movie { ProductionYear = 1989 };
+        var video = (Video)Activator.CreateInstance(type)!;
+        video.Name = "Name";
+        video.ProductionYear = 1989;
 
-        _fFProbeVideoInfo.FetchEmbeddedInfo(movie, CreateMediaInfoWithDates(), CreateRefreshOptions(true), new LibraryOptions());
+        _fFProbeVideoInfo.FetchEmbeddedInfo(
+            video,
+            CreateFullMediaInfo(),
+            CreateRefreshOptions(true),
+            new LibraryOptions { EnableEmbeddedTitles = isSwitchedOn, EnableEmbeddedEpisodeInfos = isSwitchedOn });
 
-        Assert.Equal(1989, movie.ProductionYear);
-        Assert.Null(movie.PremiereDate);
+        Assert.Equal(isSwitchedOn ? "Tag" : "Name", video.Name);
+        Assert.Equal(expectedNumber, video.IndexNumber);
+        Assert.Equal(1989, video.ProductionYear);
+        Assert.Null(video.PremiereDate);
+        Assert.Null(video.Overview);
+        Assert.Null(video.OfficialRating);
+        Assert.Null(video.ForcedSortName);
+        Assert.Empty(video.Genres);
+        Assert.Empty(video.Studios);
     }
 
     [Fact]
-    public void FetchEmbeddedInfo_Episode_IgnoresContainerDates()
+    public void FetchEmbeddedInfo_HomeVideo_IsDescribedByFile()
     {
-        var episode = new MediaBrowser.Controller.Entities.TV.Episode { ProductionYear = 1989 };
+        var video = new Video { Name = "Name" };
 
-        _fFProbeVideoInfo.FetchEmbeddedInfo(episode, CreateMediaInfoWithDates(), CreateRefreshOptions(true), new LibraryOptions());
+        _fFProbeVideoInfo.FetchEmbeddedInfo(video, CreateFullMediaInfo(), CreateRefreshOptions(false), new LibraryOptions());
 
-        Assert.Equal(1989, episode.ProductionYear);
-        Assert.Null(episode.PremiereDate);
+        Assert.Equal("Name", video.Name);
+        Assert.Equal("Comment", video.Overview);
+        Assert.Equal("FSK-12", video.OfficialRating);
+        Assert.Equal(["Genre"], video.Genres);
+        Assert.Equal(["Studio"], video.Studios);
+        Assert.Equal(2016, video.ProductionYear);
     }
 
     [Theory]
@@ -143,6 +166,19 @@ public class FFProbeVideoInfoTests
 
         Assert.Null(video.ProductionYear);
         Assert.Null(video.PremiereDate);
+    }
+
+    private static MediaBrowser.Model.MediaInfo.MediaInfo CreateFullMediaInfo()
+    {
+        var info = CreateMediaInfoWithDates();
+        info.Name = "Tag";
+        info.ForcedSortName = "Sort";
+        info.Overview = "Comment";
+        info.OfficialRating = "FSK-12";
+        info.Genres = ["Genre"];
+        info.Studios = ["Studio"];
+        info.IndexNumber = 7;
+        return info;
     }
 
     private static MediaBrowser.Model.MediaInfo.MediaInfo CreateMediaInfoWithDates()

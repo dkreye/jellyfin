@@ -118,8 +118,11 @@ NFO-Dateien
   eines Eintrags der NFO, Identifizieren und Aufheben der Zuordnung werden
   mit einer Meldung abgelehnt, automatisch wird keine ID vergeben.
 - Das Erscheinungsdatum kommt immer aus der NFO, sonst aus der Meta-DB,
-  auch bei "Nach fehlenden Metadaten suchen". Aus der Videodatei kommt es
-  bei Filmen und Episoden nie, dort steht nur, wann sie erzeugt wurde.
+  auch bei "Nach fehlenden Metadaten suchen".
+- Aus der Videodatei kommt bei Filmen, Episoden und Extras nur
+  Technisches (Laufzeit, Spuren, Kapitel). Ausnahmen sind der Titel und
+  die Folgennummern, wenn der jeweilige Schalter "Eingebettete ..." der
+  Bibliothek an ist. Bei Heim- und Musikvideos zählen weiter alle Tags.
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
 
 Zuordnung (Fix)
