@@ -1087,6 +1087,11 @@ namespace MediaBrowser.Providers.Manager
                         KeepNfoEntries(item, temp.Item);
                     }
 
+                    if (temp.Item.PremiereDate.HasValue && IsDateOfFile(item))
+                    {
+                        item.PremiereDate = null;
+                    }
+
                     // Erasing the old values is only safe when a remote provider returned something to
                     // replace them with. If every one of them failed there is no replacement, and wiping the
                     // item would turn a provider being temporarily unreachable into permanent data loss.
@@ -1112,6 +1117,13 @@ namespace MediaBrowser.Providers.Manager
 
             return refreshResult;
         }
+
+        /// <summary>
+        /// Gets whether the stored release date of a movie contradicts its year. It is the day somebody created the
+        /// video file then, which used to be stored if the NFO named no date.
+        /// </summary>
+        private static bool IsDateOfFile(BaseItem item)
+            => item is Movie && item.PremiereDate?.Year - item.ProductionYear is > 1 or < -1;
 
         /// <summary>
         /// Gives an item everything its NFO says, even if a field is locked. What the NFO does not have stays as it is.

@@ -121,6 +121,35 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData("2026-06-15", "1989-09-01", "1989-09-01")]
+        [InlineData("1990-01-05", "1989-09-01", "1990-01-05")]
+        [InlineData("2026-06-15", null, "2026-06-15")]
+        public async Task RefreshWithProviders_OnlyMissingMetadata_ReplacesDateOfVideoFile(string stored, string? online, string expected)
+        {
+            static DateTime Parse(string date) => DateTime.Parse(date, CultureInfo.InvariantCulture);
+
+            var item = new Movie { Name = "Test Movie", PremiereDate = Parse(stored) };
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { ProductionYear = 1989 } });
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { PremiereDate = online is null ? null : Parse(online) } });
+
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh },
+                [local.Object, remote.Object]).ConfigureAwait(true);
+
+            Assert.Equal(Parse(expected), item.PremiereDate);
+        }
+
+        [Theory]
         [InlineData(MetadataRefreshMode.Default)]
         [InlineData(MetadataRefreshMode.FullRefresh)]
         public async Task RefreshWithProviders_CollectionTagGoneFromNfo_IsRemoved(MetadataRefreshMode mode)
