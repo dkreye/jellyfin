@@ -125,6 +125,13 @@ NFO-Dateien
   Technisches (Laufzeit, Spuren, Kapitel). Ausnahmen sind der Titel und
   die Folgennummern, wenn der jeweilige Schalter "Eingebettete ..." der
   Bibliothek an ist. Bei Heim- und Musikvideos zählen weiter alle Tags.
+- Jahr und Datum von Heim- und Musikvideos kommen aus der NFO, sonst aus
+  Klammern im Dateinamen, sonst aus der Videodatei:
+    Strandurlaub (2006).mkv             nur Jahr, kein Datum
+    Strandurlaub (2006-07-15).mkv       Jahr und Datum
+    Strandurlaub (15.07.2006).mkv       Jahr und Datum
+  Nach dem Ändern alter Namen oder bei falschem altem Datum hilft
+  "Alle Metadaten ersetzen".
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
 
 Zuordnung (Fix)

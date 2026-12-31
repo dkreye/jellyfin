@@ -11,7 +11,6 @@ using Jellyfin.Extensions;
 using MediaBrowser.Controller.Chapters;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
@@ -386,17 +385,9 @@ namespace MediaBrowser.Providers.MediaInfo
             }
         }
 
-        /// <summary>
-        /// Gets whether the tags of the file describe the video. Movies and episodes are described by their NFO and the
-        /// online databases, extras by the item they belong to.
-        /// </summary>
-        private static bool IsDescribedByFile(Video video)
-            => video.ExtraType is null && video is not Movie and not Episode;
-
         internal void FetchEmbeddedInfo(Video video, Model.MediaInfo.MediaInfo data, MetadataRefreshOptions refreshOptions, LibraryOptions libraryOptions)
         {
             var replaceData = refreshOptions.ReplaceAllMetadata;
-            var isDescribedByFile = IsDescribedByFile(video);
 
             if (!video.IsLocked && !video.LockedFields.Contains(MetadataField.Name))
             {
@@ -410,7 +401,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (isDescribedByFile || (video is Episode && libraryOptions.EnableEmbeddedEpisodeInfos))
+            if (video.IsDescribedByFile || (video is Episode && libraryOptions.EnableEmbeddedEpisodeInfos))
             {
                 if (data.IndexNumber.HasValue)
                 {
@@ -429,7 +420,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (!isDescribedByFile)
+            if (!video.IsDescribedByFile)
             {
                 return;
             }
@@ -476,7 +467,9 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (data.ProductionYear is not null)
+            // The name of the file is maintained by the user, its date often just the day it was converted
+            var isDateInName = video.GetDateInName() is not null;
+            if (!isDateInName && data.ProductionYear is not null)
             {
                 if (video.ProductionYear is null || replaceData)
                 {
@@ -484,7 +477,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (data.PremiereDate is not null)
+            if (!isDateInName && data.PremiereDate is not null)
             {
                 if (video.PremiereDate is null || replaceData)
                 {
@@ -517,7 +510,7 @@ namespace MediaBrowser.Providers.MediaInfo
 
         private void FetchPeople(Video video, Model.MediaInfo.MediaInfo data, MetadataRefreshOptions options)
         {
-            if (!IsDescribedByFile(video)
+            if (!video.IsDescribedByFile
                 || video.IsLocked
                 || video.LockedFields.Contains(MetadataField.Cast)
                 || data.People.Length == 0)

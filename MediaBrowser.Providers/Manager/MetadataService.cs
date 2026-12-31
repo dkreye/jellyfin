@@ -1098,7 +1098,8 @@ namespace MediaBrowser.Providers.Manager
                     // item would turn a provider being temporarily unreachable into permanent data loss.
                     // A single failure is not enough: Identify asks for the erasure precisely because the
                     // previous match was wrong, and an unrelated provider throwing must not undo that.
-                    if (!options.RemoveOldMetadata || (refreshResult.Failures > 0 && !hasRemoteMetadata))
+                    // What the file says about a home or music video has just been read again.
+                    if (!options.RemoveOldMetadata || (refreshResult.Failures > 0 && !hasRemoteMetadata) || item is Video { IsDescribedByFile: true })
                     {
                         // Add existing metadata to provider result if it does not exist there
                         MergeData(metadata, temp, [], false, false);

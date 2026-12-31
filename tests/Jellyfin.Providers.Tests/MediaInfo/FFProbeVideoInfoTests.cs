@@ -121,6 +121,22 @@ public class FFProbeVideoInfoTests
         Assert.Empty(video.Studios);
     }
 
+    [Theory]
+    [InlineData("/v/Test (2006).mkv", 2006, null)]
+    [InlineData("/v/Test (2006-07-15).mkv", 2006, "2006-07-15")]
+    [InlineData("/v/Test.mkv", 2016, "2016-05-04")]
+    public void FetchEmbeddedInfo_HomeVideo_PrefersDateInName(string path, int expectedYear, string? expectedDate)
+    {
+        // A date of the file from a former scan
+        var video = new Video { Name = "Test", Path = path, ProductionYear = 2026, PremiereDate = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+
+        video.BeforeMetadataRefresh(true);
+        _fFProbeVideoInfo.FetchEmbeddedInfo(video, CreateFullMediaInfo(), CreateRefreshOptions(true), new LibraryOptions());
+
+        Assert.Equal(expectedYear, video.ProductionYear);
+        Assert.Equal(expectedDate, video.PremiereDate?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
     [Fact]
     public void FetchEmbeddedInfo_HomeVideo_IsDescribedByFile()
     {
