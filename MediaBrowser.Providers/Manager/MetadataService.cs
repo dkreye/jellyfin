@@ -1087,12 +1087,19 @@ namespace MediaBrowser.Providers.Manager
                         KeepNfoEntries(item, temp.Item);
                     }
 
+                    // The release date is always the one of the NFO or the online databases
+                    item.PremiereDate = temp.Item.PremiereDate ?? item.PremiereDate;
+
+                    // Like the title, the year stays if nothing else names one
+                    temp.Item.ProductionYear ??= item.ProductionYear;
+
                     // Erasing the old values is only safe when a remote provider returned something to
                     // replace them with. If every one of them failed there is no replacement, and wiping the
                     // item would turn a provider being temporarily unreachable into permanent data loss.
                     // A single failure is not enough: Identify asks for the erasure precisely because the
                     // previous match was wrong, and an unrelated provider throwing must not undo that.
-                    if (!options.RemoveOldMetadata || (refreshResult.Failures > 0 && !hasRemoteMetadata))
+                    // What the file says about a home or music video has just been read again.
+                    if (!options.RemoveOldMetadata || (refreshResult.Failures > 0 && !hasRemoteMetadata) || item is Video { IsDescribedByFile: true })
                     {
                         // Add existing metadata to provider result if it does not exist there
                         MergeData(metadata, temp, [], false, false);

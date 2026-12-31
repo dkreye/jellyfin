@@ -7,11 +7,14 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Entities;
 using Jellyfin.Extensions;
+using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.LiveTv;
 using MediaBrowser.Controller.Persistence;
@@ -27,11 +30,13 @@ namespace MediaBrowser.Controller.Entities
     /// <summary>
     /// Class Video.
     /// </summary>
-    public class Video : BaseItem,
+    public partial class Video : BaseItem,
         IHasAspectRatio,
         ISupportsPlaceHolders,
         IHasMediaSources
     {
+        private static readonly string[] _dateFormats = ["yyyy", "yyyy-MM-dd", "dd.MM.yyyy"];
+
         public Video()
         {
             AdditionalParts = [];
@@ -40,6 +45,13 @@ namespace MediaBrowser.Controller.Entities
             AudioFiles = [];
             LinkedAlternateVersions = [];
         }
+
+        /// <summary>
+        /// Gets a value indicating whether the file describes the video. Movies and episodes are described by their NFO
+        /// and the online databases, extras by the item they belong to.
+        /// </summary>
+        [JsonIgnore]
+        public bool IsDescribedByFile => ExtraType is null && this is not Movie and not Episode;
 
         [JsonIgnore]
         public Guid? PrimaryVersionId { get; set; }
@@ -625,6 +637,45 @@ namespace MediaBrowser.Controller.Entities
                 }
             }
         }
+
+        /// <summary>
+        /// Reads the year or the date in parentheses from the file name, e.g. (2006), (2006-07-15) or (15.07.2006).
+        /// </summary>
+        /// <returns>The year and the date if there is one, or null if the name has neither.</returns>
+        public (int Year, DateTime? Date)? GetDateInName()
+        {
+            foreach (Match match in InParenthesesRegex().Matches(System.IO.Path.GetFileNameWithoutExtension(Path) ?? string.Empty))
+            {
+                var text = match.Groups[1].Value;
+                if (DateTime.TryParseExact(text, _dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date)
+                    && date.Year is >= 1850 and < 2100)
+                {
+                    return (date.Year, text.Length == 4 ? null : date);
+                }
+            }
+
+            return null;
+        }
+
+        /// <inheritdoc />
+        public override bool BeforeMetadataRefresh(bool replaceAllMetadata)
+        {
+            var hasChanges = base.BeforeMetadataRefresh(replaceAllMetadata);
+
+            if (IsDescribedByFile
+                && (ProductionYear is null || (replaceAllMetadata && !IsLocked))
+                && GetDateInName() is { } named)
+            {
+                ProductionYear = named.Year;
+                PremiereDate = named.Date;
+                hasChanges = true;
+            }
+
+            return hasChanges;
+        }
+
+        [GeneratedRegex(@"\(([0-9.\-]+)\)", RegexOptions.CultureInvariant)]
+        private static partial Regex InParenthesesRegex();
 
         private new Task RefreshMetadataForOwnedVideo(
             MetadataRefreshOptions options,

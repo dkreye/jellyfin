@@ -11,7 +11,6 @@ using Jellyfin.Extensions;
 using MediaBrowser.Controller.Chapters;
 using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Entities;
-using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.MediaEncoding;
@@ -390,6 +389,42 @@ namespace MediaBrowser.Providers.MediaInfo
         {
             var replaceData = refreshOptions.ReplaceAllMetadata;
 
+            if (!video.IsLocked && !video.LockedFields.Contains(MetadataField.Name))
+            {
+                if (!string.IsNullOrWhiteSpace(data.Name) && libraryOptions.EnableEmbeddedTitles)
+                {
+                    // Separate option to use the embedded name for extras because it will often be the same name as the movie
+                    if (!video.ExtraType.HasValue || libraryOptions.EnableEmbeddedExtrasTitles)
+                    {
+                        video.Name = data.Name;
+                    }
+                }
+            }
+
+            if (video.IsDescribedByFile || (video is Episode && libraryOptions.EnableEmbeddedEpisodeInfos))
+            {
+                if (data.IndexNumber.HasValue)
+                {
+                    if (!video.IndexNumber.HasValue || replaceData)
+                    {
+                        video.IndexNumber = data.IndexNumber;
+                    }
+                }
+
+                if (data.ParentIndexNumber.HasValue)
+                {
+                    if (!video.ParentIndexNumber.HasValue || replaceData)
+                    {
+                        video.ParentIndexNumber = data.ParentIndexNumber;
+                    }
+                }
+            }
+
+            if (!video.IsDescribedByFile)
+            {
+                return;
+            }
+
             if (!video.IsLocked && !video.LockedFields.Contains(MetadataField.OfficialRating))
             {
                 if (string.IsNullOrWhiteSpace(video.OfficialRating) || replaceData)
@@ -432,9 +467,9 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            // Extras have no release date of their own, they inherit it from the item they belong to.
-            var useContainerDates = video.ExtraType is null;
-            if (useContainerDates && data.ProductionYear is not null)
+            // The name of the file is maintained by the user, its date often just the day it was converted
+            var isDateInName = video.GetDateInName() is not null;
+            if (!isDateInName && data.ProductionYear is not null)
             {
                 if (video.ProductionYear is null || replaceData)
                 {
@@ -442,7 +477,7 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (useContainerDates && data.PremiereDate is not null)
+            if (!isDateInName && data.PremiereDate is not null)
             {
                 if (video.PremiereDate is null || replaceData)
                 {
@@ -450,33 +485,8 @@ namespace MediaBrowser.Providers.MediaInfo
                 }
             }
 
-            if (data.IndexNumber.HasValue)
-            {
-                if (!video.IndexNumber.HasValue || replaceData)
-                {
-                    video.IndexNumber = data.IndexNumber;
-                }
-            }
-
-            if (data.ParentIndexNumber.HasValue)
-            {
-                if (!video.ParentIndexNumber.HasValue || replaceData)
-                {
-                    video.ParentIndexNumber = data.ParentIndexNumber;
-                }
-            }
-
             if (!video.IsLocked && !video.LockedFields.Contains(MetadataField.Name))
             {
-                if (!string.IsNullOrWhiteSpace(data.Name) && libraryOptions.EnableEmbeddedTitles)
-                {
-                    // Separate option to use the embedded name for extras because it will often be the same name as the movie
-                    if (!video.ExtraType.HasValue || libraryOptions.EnableEmbeddedExtrasTitles)
-                    {
-                        video.Name = data.Name;
-                    }
-                }
-
                 if (!string.IsNullOrWhiteSpace(data.ForcedSortName))
                 {
                     video.ForcedSortName = data.ForcedSortName;
@@ -484,7 +494,7 @@ namespace MediaBrowser.Providers.MediaInfo
             }
 
             // If we don't have a ProductionYear try and get it from PremiereDate
-            if (useContainerDates && video.PremiereDate is not null && video.ProductionYear is null)
+            if (video.PremiereDate is not null && video.ProductionYear is null)
             {
                 video.ProductionYear = video.PremiereDate.Value.ToLocalTime().Year;
             }
@@ -500,7 +510,8 @@ namespace MediaBrowser.Providers.MediaInfo
 
         private void FetchPeople(Video video, Model.MediaInfo.MediaInfo data, MetadataRefreshOptions options)
         {
-            if (video.IsLocked
+            if (!video.IsDescribedByFile
+                || video.IsLocked
                 || video.LockedFields.Contains(MetadataField.Cast)
                 || data.People.Length == 0)
             {

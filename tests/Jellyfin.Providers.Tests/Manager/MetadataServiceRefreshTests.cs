@@ -19,6 +19,7 @@ using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Providers;
 using MediaBrowser.Providers.Manager;
 using MediaBrowser.Providers.Movies;
+using MediaBrowser.Providers.Videos;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Xunit;
@@ -118,6 +119,87 @@ namespace Jellyfin.Providers.Tests.Manager
 
             // No remote provider answered, so erasing the overview would lose it for good.
             Assert.Equal("existing overview", item.Overview);
+        }
+
+        [Theory]
+        [InlineData("2026-06-15", "1989-09-01", "1989-09-01")]
+        [InlineData("1990-01-05", "1989-09-01", "1989-09-01")]
+        [InlineData("2026-06-15", null, "2026-06-15")]
+        public async Task RefreshWithProviders_OnlyMissingMetadata_TakesOnlineDate(string stored, string? online, string expected)
+        {
+            static DateTime Parse(string date) => DateTime.Parse(date, CultureInfo.InvariantCulture);
+
+            var item = new Movie { Name = "Test Movie", PremiereDate = Parse(stored) };
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { ProductionYear = 1989 } });
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { PremiereDate = online is null ? null : Parse(online) } });
+
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.FullRefresh },
+                [local.Object, remote.Object]).ConfigureAwait(true);
+
+            Assert.Equal(Parse(expected), item.PremiereDate);
+        }
+
+        [Fact]
+        public async Task RefreshWithProviders_ReplaceAllMetadata_KeepsWhatTheFileSaysAboutHomeVideo()
+        {
+            var item = new Video { Name = "Beach", Overview = "file", Genres = ["file"], PremiereDate = new DateTime(2006, 7, 15, 0, 0, 0, DateTimeKind.Utc) };
+
+            var local = new Mock<ILocalMetadataProvider<Video>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Video> { HasMetadata = true, Item = new Video { Overview = "nfo" } });
+
+            await new TestVideoMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Video> { Item = item },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    RemoveOldMetadata = true
+                },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal("nfo", item.Overview);
+            Assert.Equal(["file"], item.Genres);
+            Assert.Equal(2006, item.PremiereDate?.Year);
+        }
+
+        [Theory]
+        [InlineData(null, null, "Film", 2020)]
+        [InlineData("Titel", 1989, "Titel", 1989)]
+        public async Task RefreshWithProviders_ReplaceAllMetadata_KeepsTitleAndYearWithoutAnotherSource(string? name, int? year, string expectedName, int expectedYear)
+        {
+            var item = new Movie { Name = "Film", ProductionYear = 2020 };
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = name, ProductionYear = year } });
+
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    RemoveOldMetadata = true
+                },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(expectedName, item.Name);
+            Assert.Equal(expectedYear, item.ProductionYear);
         }
 
         [Theory]
@@ -889,6 +971,24 @@ namespace Jellyfin.Providers.Tests.Manager
                 ICollection<IMetadataProvider> providers,
                 bool isSavingMetadata = false)
                 => RefreshWithProviders(metadata, id, options, providers, ImageProvider, isSavingMetadata, CancellationToken.None);
+        }
+
+        private sealed class TestVideoMetadataService : VideoMetadataService
+        {
+            public TestVideoMetadataService()
+                : base(
+                    Mock.Of<IServerConfigurationManager>(),
+                    NullLogger<VideoMetadataService>.Instance,
+                    Mock.Of<IProviderManager>(),
+                    Mock.Of<IFileSystem>(),
+                    Mock.Of<ILibraryManager>(),
+                    Mock.Of<IExternalDataManager>(),
+                    Mock.Of<IItemRepository>())
+            {
+            }
+
+            public Task<RefreshResult> RefreshWithProvidersInternal(MetadataResult<Video> metadata, MetadataRefreshOptions options, ICollection<IMetadataProvider> providers)
+                => RefreshWithProviders(metadata, new ItemLookupInfo { Name = metadata.Item.Name }, options, providers, ImageProvider, false, CancellationToken.None);
         }
 
         private sealed class TestMovieMetadataService : MovieMetadataService
