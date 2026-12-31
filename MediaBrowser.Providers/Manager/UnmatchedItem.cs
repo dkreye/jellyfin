@@ -125,15 +125,6 @@ internal static partial class UnmatchedItem
         bool IsLocked(MetadataField field) => item.LockedFields.Contains(field);
     }
 
-    /// <summary>
-    /// Gets the year in the name of the file or folder.
-    /// </summary>
-    /// <param name="item">The item.</param>
-    /// <param name="libraryManager">Instance of the <see cref="ILibraryManager"/> interface.</param>
-    /// <returns>The year, if there is one.</returns>
-    public static int? GetYear(BaseItem item, ILibraryManager libraryManager)
-        => GetName(item, libraryManager, _ => null).Year;
-
     private static (string? Name, int? Year) GetName(BaseItem item, ILibraryManager libraryManager, Func<Season, string?> seasonName)
     {
         if (item is Season season)
@@ -157,13 +148,7 @@ internal static partial class UnmatchedItem
         // Additions like {edition-Director's Cut} are not part of the title
         var plainName = AdditionRegex().Replace(name, " ").Trim();
         var info = libraryManager.ParseName(plainName.Length == 0 ? name : plainName);
-        var year = info?.Year;
-        if (year is null && item is Movie { IsInMixedFolder: false })
-        {
-            year = libraryManager.ParseName(Path.GetFileName(item.ContainingFolderPath))?.Year;
-        }
-
-        return (string.IsNullOrWhiteSpace(info?.Name) ? name : info.Name, year);
+        return (string.IsNullOrWhiteSpace(info?.Name) ? name : info.Name, info?.Year);
     }
 
     [GeneratedRegex(@"\s*\{[^{}]*\}\s*", RegexOptions.CultureInvariant)]

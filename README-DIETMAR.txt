@@ -119,8 +119,8 @@ NFO-Dateien
   mit einer Meldung abgelehnt, automatisch wird keine ID vergeben.
 - Das Erscheinungsdatum kommt immer aus der NFO, sonst aus der Meta-DB,
   auch bei "Nach fehlenden Metadaten suchen".
-- Nennt niemand ein Jahr, zählt bei Filmen und Serien das im Datei- oder
-  Ordnernamen.
+- Titel und Jahr aus dem Dateisystem bleiben, wenn weder NFO noch
+  Meta-DB etwas dazu liefern.
 - Aus der Videodatei kommt bei Filmen, Episoden und Extras nur
   Technisches (Laufzeit, Spuren, Kapitel). Ausnahmen sind der Titel und
   die Folgennummern, wenn der jeweilige Schalter "Eingebettete ..." der

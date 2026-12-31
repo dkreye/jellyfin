@@ -1090,6 +1090,9 @@ namespace MediaBrowser.Providers.Manager
                     // The release date is always the one of the NFO or the online databases
                     item.PremiereDate = temp.Item.PremiereDate ?? item.PremiereDate;
 
+                    // Like the title, the year stays if nothing else names one
+                    temp.Item.ProductionYear ??= item.ProductionYear;
+
                     // Erasing the old values is only safe when a remote provider returned something to
                     // replace them with. If every one of them failed there is no replacement, and wiping the
                     // item would turn a provider being temporarily unreachable into permanent data loss.
@@ -1105,11 +1108,6 @@ namespace MediaBrowser.Providers.Manager
                         // Case for Scan for new and updated files
                         || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
                     MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
-
-                    if (item is Movie or Series)
-                    {
-                        item.ProductionYear ??= UnmatchedItem.GetYear(item, LibraryManager);
-                    }
                 }
             }
 

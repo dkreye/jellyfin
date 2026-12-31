@@ -150,23 +150,18 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
-        [InlineData("/media/Film (2020)/Film (2020).mkv", null, 2020)]
-        [InlineData("/media/Film (2020)/Film.mkv", null, 2020)]
-        [InlineData("/media/Film (2020)/Film (2020).mkv", 1989, 1989)]
-        [InlineData("/media/Film/Film.mkv", null, null)]
-        public async Task RefreshWithProviders_ReplaceAllMetadata_ReadsMissingYearFromPath(string path, int? nfoYear, int? expected)
+        [InlineData(null, null, "Film", 2020)]
+        [InlineData("Titel", 1989, "Titel", 1989)]
+        public async Task RefreshWithProviders_ReplaceAllMetadata_KeepsTitleAndYearWithoutAnotherSource(string? name, int? year, string expectedName, int expectedYear)
         {
-            var item = new Movie { Name = "Film", Path = path, ProductionYear = 2026 };
-
-            var library = new Mock<ILibraryManager>();
-            library.Setup(i => i.ParseName("Film (2020)")).Returns(new ItemLookupInfo { Name = "Film", Year = 2020 });
+            var item = new Movie { Name = "Film", ProductionYear = 2020 };
 
             var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
             local.Setup(p => p.Name).Returns("Local");
             local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { ProductionYear = nfoYear } });
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = name, ProductionYear = year } });
 
-            await new TestMetadataService(library.Object).RefreshWithProvidersInternal(
+            await new TestMetadataService().RefreshWithProvidersInternal(
                 new MetadataResult<Movie> { Item = item },
                 new MovieInfo { Name = item.Name },
                 new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
@@ -177,7 +172,8 @@ namespace Jellyfin.Providers.Tests.Manager
                 },
                 [local.Object]).ConfigureAwait(true);
 
-            Assert.Equal(expected, item.ProductionYear);
+            Assert.Equal(expectedName, item.Name);
+            Assert.Equal(expectedYear, item.ProductionYear);
         }
 
         [Theory]
@@ -930,13 +926,13 @@ namespace Jellyfin.Providers.Tests.Manager
 
         private sealed class TestMetadataService : MetadataService<Movie, MovieInfo>
         {
-            public TestMetadataService(ILibraryManager? libraryManager = null)
+            public TestMetadataService()
                 : base(
                     Mock.Of<IServerConfigurationManager>(),
                     NullLogger<MetadataService<Movie, MovieInfo>>.Instance,
                     Mock.Of<IProviderManager>(),
                     Mock.Of<IFileSystem>(),
-                    libraryManager ?? Mock.Of<ILibraryManager>(),
+                    Mock.Of<ILibraryManager>(),
                     Mock.Of<IExternalDataManager>(),
                     Mock.Of<IItemRepository>())
             {
