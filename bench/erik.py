@@ -5,6 +5,7 @@ n='Dabei. Oil. Latex. (2022)'; E=('International','US',"Director's Son's Cut")
 for e in E:
     d=f'/b/ro/erik/{n} {{edition-{e}}}'; b=d+f'/{n} {{edition-{e}}}'+(' - en (552p)' if e[0]=='D' else ''); os.makedirs(d); shutil.copy('/b/datum.mkv' if e[0]=='D' else '/b/v.mkv',b+'.mkv'); open(b+'.nfo','w').write('<movie>\n  <title>Mein Titel</title>\n  <year>2022</year>\n  <theporndbid>movies/oil-1-Dabei</theporndbid>\n</movie>\n')
 os.makedirs('/b/ro/ohne/Nur Datei (2020)'); shutil.copy('/b/datum.mkv','/b/ro/ohne/Nur Datei (2020)/Nur Datei (2020).mkv')
+os.makedirs('/b/ro/ohne/Nur Ordner (2019)'); shutil.copy('/b/datum.mkv','/b/ro/ohne/Nur Ordner (2019)/Nur Ordner.mkv')
 os.makedirs('/b/ro/serie/Serie (2020)/Season 01'); shutil.copy('/b/datum.mkv','/b/ro/serie/Serie (2020)/Season 01/Serie S01E03.mkv')
 os.makedirs('/b/ro/heim/Urlaub'); shutil.copy('/b/datum.mkv','/b/ro/heim/Urlaub/Strand.mkv')
 def lib(name,typ,paths,T): c('POST',f'/Library/VirtualFolders?name={name}&collectionType={typ}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':p} for p in paths],'EnableRealtimeMonitor':False,'SaveLocalMetadata':False,'MetadataSavers':[],'TypeOptions':[{'Type':t,'MetadataFetchers':T,'MetadataFetcherOrder':T,'ImageFetchers':[],'ImageFetcherOrder':[]} for t in ('Movie','Series','Season','Episode')]}})
