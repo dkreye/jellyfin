@@ -12,6 +12,9 @@ shutil.copy('/b/datum.mkv','/b/ro/heim/Urlaub/Wald.mkv'); open('/b/ro/heim/Urlau
 os.makedirs('/b/ro/musik/Lied (2001)'); shutil.copy('/b/datum.mkv','/b/ro/musik/Lied (2001)/Lied.mkv'); open('/b/ro/musik/Lied (2001)/Lied.nfo','w').write('<musicvideo>\n  <title>NFO-Lied</title>\n  <artist>NFO-Band</artist>\n  <year>1998</year>\n  <premiered>1998-02-03</premiered>\n</musicvideo>\n')
 for z in ('datum','v'):
     for l in ('heim','musik'): os.makedirs(f'/b/ro/{l}/{z}'); shutil.copy(f'/b/{z}.mkv',f'/b/ro/{l}/{z}/Test (2006).mkv')
+for f in ('Iso (2006-07-15)','Deutsch (15.07.2006)','Nur NFO-Jahr (2006-07-15)'):
+    for l in ('heim','musik'): shutil.copy('/b/datum.mkv',f'/b/ro/{l}/{f}.mkv')
+open('/b/ro/heim/Nur NFO-Jahr (2006-07-15).nfo','w').write('<movie>\n  <title>Mit NFO</title>\n  <premiered>1999-07-08</premiered>\n</movie>\n')
 def lib(name,typ,paths,T): c('POST',f'/Library/VirtualFolders?name={name}&collectionType={typ}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':p} for p in paths],'EnableRealtimeMonitor':False,'SaveLocalMetadata':False,'MetadataSavers':[],'TypeOptions':[{'Type':t,'MetadataFetchers':T,'MetadataFetcherOrder':T,'ImageFetchers':[],'ImageFetcherOrder':[]} for t in ('Movie','Series','Season','Episode')]}})
 lib('filme','movies',['/ro/erik'],TF); lib('ohne','movies',['/ro/ohne'],[]); lib('serien','tvshows',['/ro/serie'],[]); lib('heim','homevideos',['/ro/heim'],[]); lib('musik','musicvideos',['/ro/musik'],[])
 def show(w):
