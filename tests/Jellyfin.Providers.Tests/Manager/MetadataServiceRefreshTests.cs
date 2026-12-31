@@ -122,9 +122,9 @@ namespace Jellyfin.Providers.Tests.Manager
 
         [Theory]
         [InlineData("2026-06-15", "1989-09-01", "1989-09-01")]
-        [InlineData("1990-01-05", "1989-09-01", "1990-01-05")]
+        [InlineData("1990-01-05", "1989-09-01", "1989-09-01")]
         [InlineData("2026-06-15", null, "2026-06-15")]
-        public async Task RefreshWithProviders_OnlyMissingMetadata_ReplacesDateOfVideoFile(string stored, string? online, string expected)
+        public async Task RefreshWithProviders_OnlyMissingMetadata_TakesOnlineDate(string stored, string? online, string expected)
         {
             static DateTime Parse(string date) => DateTime.Parse(date, CultureInfo.InvariantCulture);
 

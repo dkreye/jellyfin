@@ -102,6 +102,17 @@ public class FFProbeVideoInfoTests
         Assert.Null(movie.PremiereDate);
     }
 
+    [Fact]
+    public void FetchEmbeddedInfo_Episode_IgnoresContainerDates()
+    {
+        var episode = new MediaBrowser.Controller.Entities.TV.Episode { ProductionYear = 1989 };
+
+        _fFProbeVideoInfo.FetchEmbeddedInfo(episode, CreateMediaInfoWithDates(), CreateRefreshOptions(true), new LibraryOptions());
+
+        Assert.Equal(1989, episode.ProductionYear);
+        Assert.Null(episode.PremiereDate);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

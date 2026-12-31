@@ -117,10 +117,9 @@ NFO-Dateien
   Ausgangsordner), ändert Jellyfin nur, was nicht darin steht. Bearbeiten
   eines Eintrags der NFO, Identifizieren und Aufheben der Zuordnung werden
   mit einer Meldung abgelehnt, automatisch wird keine ID vergeben.
-- Das Erscheinungsdatum eines Films kommt nie aus der Videodatei, dort
-  steht nur, wann sie erzeugt wurde. Es kommt aus der NFO, sonst aus der
-  Meta-DB. Ein altes Datum, das dem Jahr des Films widerspricht, ersetzt
-  auch "Nach fehlenden Metadaten suchen".
+- Das Erscheinungsdatum kommt immer aus der NFO, sonst aus der Meta-DB,
+  auch bei "Nach fehlenden Metadaten suchen". Aus der Videodatei kommt es
+  bei Filmen und Episoden nie, dort steht nur, wann sie erzeugt wurde.
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
 
 Zuordnung (Fix)
