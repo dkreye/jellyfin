@@ -31,7 +31,7 @@ while IFS= read -r -d '' f; do
     [ -n "$year" ] || continue
 
     wrong=''
-    for date in $(sed -n 's|.*<\(premiered\|releasedate\)>[[:space:]]*\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\).*|\2|p' "$f" | sort -u); do
+    for date in $(sed -n 's#.*<\(premiered\|releasedate\)>[[:space:]]*\([0-9]\{4\}-[0-9][0-9]-[0-9][0-9]\).*#\2#p' "$f" | sort -u); do
         diff=$((10#${date%%-*} - 10#$year))
         [ ${diff#-} -gt 1 ] && wrong="$wrong $date"
     done
