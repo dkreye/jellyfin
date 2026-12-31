@@ -63,9 +63,6 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
     protected override bool EnableUpdatingStudiosFromChildren => true;
 
     /// <inheritdoc />
-    protected override bool EnableUpdatingPremiereDateFromChildren => true;
-
-    /// <inheritdoc />
     public override async Task<ItemUpdateType> RefreshMetadata(BaseItem item, MetadataRefreshOptions refreshOptions, CancellationToken cancellationToken)
     {
         var boxSet = (BoxSet)item;
@@ -131,6 +128,12 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
             {
                 boxSet.Overview = plot;
                 change |= ItemUpdateType.MetadataImport;
+            }
+
+            // Only now, because the saved metadata of the collection has the old date
+            if (!boxSet.IsLocked && boxSet.UpdateDate(children.Value))
+            {
+                change |= ItemUpdateType.MetadataDownload;
             }
 
             if (change != ItemUpdateType.None)

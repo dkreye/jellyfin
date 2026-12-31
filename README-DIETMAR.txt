@@ -94,6 +94,8 @@ Sammlungen
 - Cover und Sortiername aus dem Ordner der Sammlung, sonst eine Collage
   des Inhalts und der Sortiername eines Films.
 - Innerhalb einer Bibliothek zeigt eine Sammlung nur deren Titel.
+- Erscheinungsdatum und Jahr sind immer die ihres frühesten Titels. Jeder
+  Scan gleicht sie ab, außer bei gesperrten Sammlungen.
 
 NFO-Dateien
 - Vorhandene NFO haben Vorrang. Geändert werden sie beim Bearbeiten,
@@ -115,6 +117,8 @@ NFO-Dateien
   Ausgangsordner), ändert Jellyfin nur, was nicht darin steht. Bearbeiten
   eines Eintrags der NFO, Identifizieren und Aufheben der Zuordnung werden
   mit einer Meldung abgelehnt, automatisch wird keine ID vergeben.
+- Das Erscheinungsdatum eines Films kommt nie aus der Videodatei, dort
+  steht nur, wann sie erzeugt wurde.
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
 
 Zuordnung (Fix)

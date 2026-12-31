@@ -433,7 +433,8 @@ namespace MediaBrowser.Providers.MediaInfo
             }
 
             // Extras have no release date of their own, they inherit it from the item they belong to.
-            var useContainerDates = video.ExtraType is null;
+            // That of a movie would be the day somebody created the file.
+            var useContainerDates = video.ExtraType is null && video is not Movie;
             if (useContainerDates && data.ProductionYear is not null)
             {
                 if (video.ProductionYear is null || replaceData)

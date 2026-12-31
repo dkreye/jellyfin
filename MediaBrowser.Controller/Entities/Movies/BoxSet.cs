@@ -226,6 +226,32 @@ namespace MediaBrowser.Controller.Entities.Movies
             return true;
         }
 
+        /// <summary>
+        /// Gives the collection the date of its earliest item.
+        /// </summary>
+        /// <param name="items">The items of the collection.</param>
+        /// <returns>Whether the date is another one than before.</returns>
+        public bool UpdateDate(IEnumerable<BaseItem> items)
+        {
+            var earliest = items
+                .Where(i => i.PremiereDate.HasValue || i.ProductionYear is > 0 and < 9999)
+                .MinBy(i => i.PremiereDate ?? new DateTime(i.ProductionYear.Value, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            if (earliest is null)
+            {
+                return false;
+            }
+
+            var year = earliest.PremiereDate?.Year ?? earliest.ProductionYear;
+            if (PremiereDate == earliest.PremiereDate && ProductionYear == year)
+            {
+                return false;
+            }
+
+            PremiereDate = earliest.PremiereDate;
+            ProductionYear = year;
+            return true;
+        }
+
         public override void MarkPlayed(User user, DateTime? datePlayed, bool resetPosition)
         {
             if (IsLegacyBoxSet)

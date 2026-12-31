@@ -91,6 +91,17 @@ public class FFProbeVideoInfoTests
         Assert.Equal(new DateTime(2016, 5, 4, 0, 0, 0, DateTimeKind.Utc), video.PremiereDate);
     }
 
+    [Fact]
+    public void FetchEmbeddedInfo_Movie_IgnoresContainerDates()
+    {
+        var movie = new MediaBrowser.Controller.Entities.Movies.Movie { ProductionYear = 1989 };
+
+        _fFProbeVideoInfo.FetchEmbeddedInfo(movie, CreateMediaInfoWithDates(), CreateRefreshOptions(true), new LibraryOptions());
+
+        Assert.Equal(1989, movie.ProductionYear);
+        Assert.Null(movie.PremiereDate);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

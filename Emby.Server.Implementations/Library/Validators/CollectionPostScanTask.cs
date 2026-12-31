@@ -139,6 +139,15 @@ public class CollectionPostScanTask : ILibraryPostScanTask
             }
         }
 
+        // The date of an item may be another one now
+        foreach (var id in allBoxSets.SelectMany(i => i).Select(i => i.Id))
+        {
+            if (_libraryManager.GetItemById(id) is BoxSet { IsLocked: false } boxSet && boxSet.UpdateDate(boxSet.GetLinkedChildren()))
+            {
+                await boxSet.UpdateToRepositoryAsync(ItemUpdateType.MetadataDownload, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
         progress.Report(100);
     }
 
