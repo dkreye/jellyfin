@@ -150,6 +150,37 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData("/media/Film (2020)/Film (2020).mkv", null, 2020)]
+        [InlineData("/media/Film (2020)/Film.mkv", null, 2020)]
+        [InlineData("/media/Film (2020)/Film (2020).mkv", 1989, 1989)]
+        [InlineData("/media/Film/Film.mkv", null, null)]
+        public async Task RefreshWithProviders_ReplaceAllMetadata_ReadsMissingYearFromPath(string path, int? nfoYear, int? expected)
+        {
+            var item = new Movie { Name = "Film", Path = path, ProductionYear = 2026 };
+
+            var library = new Mock<ILibraryManager>();
+            library.Setup(i => i.ParseName("Film (2020)")).Returns(new ItemLookupInfo { Name = "Film", Year = 2020 });
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { ProductionYear = nfoYear } });
+
+            await new TestMetadataService(library.Object).RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = true,
+                    RemoveOldMetadata = true
+                },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(expected, item.ProductionYear);
+        }
+
+        [Theory]
         [InlineData(MetadataRefreshMode.Default)]
         [InlineData(MetadataRefreshMode.FullRefresh)]
         public async Task RefreshWithProviders_CollectionTagGoneFromNfo_IsRemoved(MetadataRefreshMode mode)
@@ -899,13 +930,13 @@ namespace Jellyfin.Providers.Tests.Manager
 
         private sealed class TestMetadataService : MetadataService<Movie, MovieInfo>
         {
-            public TestMetadataService()
+            public TestMetadataService(ILibraryManager? libraryManager = null)
                 : base(
                     Mock.Of<IServerConfigurationManager>(),
                     NullLogger<MetadataService<Movie, MovieInfo>>.Instance,
                     Mock.Of<IProviderManager>(),
                     Mock.Of<IFileSystem>(),
-                    Mock.Of<ILibraryManager>(),
+                    libraryManager ?? Mock.Of<ILibraryManager>(),
                     Mock.Of<IExternalDataManager>(),
                     Mock.Of<IItemRepository>())
             {

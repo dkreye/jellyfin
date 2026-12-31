@@ -1105,6 +1105,11 @@ namespace MediaBrowser.Providers.Manager
                         // Case for Scan for new and updated files
                         || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
                     MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
+
+                    if (item is Movie or Series)
+                    {
+                        item.ProductionYear ??= UnmatchedItem.GetYear(item, LibraryManager);
+                    }
                 }
             }
 
