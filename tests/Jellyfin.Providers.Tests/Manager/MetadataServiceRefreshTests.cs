@@ -424,15 +424,42 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData(true, null, true)]
+        [InlineData(false, null, true)]
+        [InlineData(true, "1", false)]
+        [InlineData(true, "2", true)]
+        public async Task RefreshWithProviders_LockedNfoWithoutTheIds_RemovesMatch(bool wasLocked, string? nfoId, bool isGone)
+        {
+            var item = new Movie { Name = "Online", IsLocked = wasLocked };
+            item.SetProviderId(MetadataProvider.Tmdb, "1");
+
+            var nfo = new Movie { Name = "Nfo", IsLocked = true };
+            if (nfoId is not null)
+            {
+                nfo.SetProviderId(MetadataProvider.Tmdb, nfoId);
+            }
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = nfo });
+
+            var result = await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>()) { MetadataRefreshMode = MetadataRefreshMode.Default },
+                [local.Object]).ConfigureAwait(true);
+
+            Assert.Equal(isGone, result.IsMatchGone);
+            Assert.True(item.IsLocked);
+        }
+
+        [Theory]
         [InlineData(true)]
         [InlineData(false)]
         public async Task RefreshWithProviders_Unmatched_AsksNoOnlineProvider(bool hasNfo)
         {
             var item = new Movie { Name = "File name", ProductionYear = 2001, IsLocked = !hasNfo };
-            if (hasNfo)
-            {
-                item.SetProviderId(MetadataProvider.Tmdb, "1");
-            }
 
             var nfo = new Movie { Overview = "nfo overview", IsLocked = true };
             var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);

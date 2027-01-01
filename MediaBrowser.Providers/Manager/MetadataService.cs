@@ -1010,7 +1010,7 @@ namespace MediaBrowser.Providers.Manager
                 item.IsLocked = localResult.Item.IsLocked || (item.IsLocked && !localResult.IsUnlocked);
                 if (item is Movie or Series)
                 {
-                    if (!item.IsLocked && UnmatchedItem.IsMatchGone(item, localResult.Item))
+                    if (UnmatchedItem.IsMatchGone(item, localResult.Item))
                     {
                         refreshResult.IsMatchGone = true;
                         return refreshResult;
