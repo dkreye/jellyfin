@@ -425,6 +425,41 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData(MetadataRefreshMode.Default, false, "Nfo,Stored")]
+        [InlineData(MetadataRefreshMode.FullRefresh, false, "Nfo,Stored")]
+        [InlineData(MetadataRefreshMode.FullRefresh, true, "Nfo,Online")]
+        public async Task RefreshWithProviders_NfoWithDirectorOnly_KeepsActors(MetadataRefreshMode mode, bool replaceAll, string expected)
+        {
+            var library = new Mock<ILibraryManager>();
+            library.Setup(i => i.GetPeople(It.IsAny<BaseItem>()))
+                .Returns([new PersonInfo { Name = "Stored", Type = PersonKind.Actor }, new PersonInfo { Name = "Old", Type = PersonKind.Director }]);
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie(), People = [new PersonInfo { Name = "Nfo", Type = PersonKind.Director }] });
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie(), People = [new PersonInfo { Name = "Online", Type = PersonKind.Actor }] });
+
+            var metadata = new MetadataResult<Movie> { Item = new Movie { Name = "Film" } };
+            await new TestMetadataService(library.Object).RefreshWithProvidersInternal(
+                metadata,
+                new MovieInfo { Name = "Film" },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = mode,
+                    ReplaceAllMetadata = replaceAll,
+                    RemoveOldMetadata = replaceAll
+                },
+                mode == MetadataRefreshMode.Default ? [local.Object] : [local.Object, remote.Object]).ConfigureAwait(true);
+
+            Assert.Equal(expected, string.Join(',', metadata.People.Select(i => i.Name)));
+        }
+
+        [Theory]
         [InlineData(true, false)]
         [InlineData(true, true)]
         [InlineData(false, false)]
@@ -1024,13 +1059,13 @@ namespace Jellyfin.Providers.Tests.Manager
 
         private sealed class TestMetadataService : MetadataService<Movie, MovieInfo>
         {
-            public TestMetadataService()
+            public TestMetadataService(ILibraryManager? libraryManager = null)
                 : base(
                     Mock.Of<IServerConfigurationManager>(),
                     NullLogger<MetadataService<Movie, MovieInfo>>.Instance,
                     Mock.Of<IProviderManager>(),
                     Mock.Of<IFileSystem>(),
-                    Mock.Of<ILibraryManager>(),
+                    libraryManager ?? Mock.Of<ILibraryManager>(),
                     Mock.Of<IExternalDataManager>(),
                     Mock.Of<IItemRepository>())
             {

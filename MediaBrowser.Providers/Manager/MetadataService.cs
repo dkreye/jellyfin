@@ -1145,11 +1145,7 @@ namespace MediaBrowser.Providers.Manager
             nfo.Item.PreferredMetadataCountryCode ??= item.PreferredMetadataCountryCode;
             nfo.Item.PreferredMetadataLanguage ??= item.PreferredMetadataLanguage;
             nfo.Item.DateModified = item.DateModified;
-            if (nfo.People is not { Count: > 0 })
-            {
-                nfo.People = LibraryManager.GetPeople(item);
-            }
-
+            metadata.People ??= LibraryManager.GetPeople(item);
             MergeData(metadata, nfo, [], false, false);
             MergeData(nfo, metadata, [], true, true);
 
@@ -1587,6 +1583,10 @@ namespace MediaBrowser.Providers.Manager
                 else if (sourceResult.People is not null && sourceResult.People.Count > 0)
                 {
                     MergePeople(sourceResult.People, targetResult.People);
+
+                    // Who has the actors may still lack the director
+                    var kinds = targetResult.People.Select(GetCreditKind).ToHashSet();
+                    targetResult.People = [.. targetResult.People, .. sourceResult.People.Where(i => !kinds.Contains(GetCreditKind(i)))];
                 }
             }
 
@@ -1773,6 +1773,9 @@ namespace MediaBrowser.Providers.Manager
                 }
             }
         }
+
+        private static PersonKind GetCreditKind(PersonInfo person)
+            => person.Type == PersonKind.GuestStar ? PersonKind.Actor : person.Type;
 
         private static void MergePeople(IReadOnlyList<PersonInfo> source, IReadOnlyList<PersonInfo> target)
         {
