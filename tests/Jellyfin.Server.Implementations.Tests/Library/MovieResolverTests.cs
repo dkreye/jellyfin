@@ -162,6 +162,34 @@ public class MovieResolverTests
         Assert.IsType<Movie>(resolver.ResolvePath(args));
     }
 
+    [Theory]
+    [InlineData("Outer Colony (2026)", "Outer Colony")]
+    [InlineData("Outer Colony (2026) {tmdb-5} {edition-Director's Cut}", "Outer Colony")]
+    [InlineData("Outer Colony {imdb-tt0000005} (2026)", "Outer Colony")]
+    [InlineData("2001 A Space Odyssey (1968)", "2001 A Space Odyssey")]
+    [InlineData("The Limited Edition", "The Limited Edition")]
+    [InlineData("1917", "1917")]
+    public void ResolvePath_MovieFolder_TitleHasNoYear(string folder, string expected)
+    {
+        var libraryManager = new Mock<ILibraryManager>();
+        libraryManager.Setup(m => m.GetLibraryOptions(It.IsAny<BaseItem>())).Returns(new LibraryOptions());
+        libraryManager.Setup(m => m.IgnoreFile(It.IsAny<FileSystemMetadata>(), It.IsAny<BaseItem>())).Returns(false);
+
+        var resolver = new MovieResolver(Mock.Of<IImageProcessor>(), Mock.Of<ILogger<MovieResolver>>(), _namingOptions, Mock.Of<IDirectoryService>(), _videoListResolver);
+        var args = new ItemResolveArgs(Mock.Of<IServerApplicationPaths>(), libraryManager.Object)
+        {
+            Parent = new Folder(),
+            CollectionType = CollectionType.movies,
+            FileInfo = new FileSystemMetadata { FullName = "/media/" + folder, IsDirectory = true },
+            FileSystemChildren =
+            [
+                new FileSystemMetadata { FullName = "/media/" + folder + "/Film.mkv", Name = "Film.mkv" }
+            ]
+        };
+
+        Assert.Equal(expected, Assert.IsType<Movie>(resolver.ResolvePath(args)).Name);
+    }
+
     [Fact]
     public void ResolvePath_MovieFolderWithRealSubfolder_DoesNotResolveToSingleMovie()
     {

@@ -183,6 +183,29 @@ namespace MediaBrowser.Controller.Entities.Movies
             return info;
         }
 
+        internal override ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
+        {
+            var updateType = base.UpdateFromResolvedItem(newItem);
+
+            // It was found when the name of the folder still was the title, and neither an NFO nor a match has given it another one
+            if (!(NfoTicks > 0)
+                && !this.HasMatch()
+                && !string.IsNullOrEmpty(newItem.Name)
+                && !string.Equals(Name, newItem.Name, StringComparison.Ordinal)
+                && string.Equals(Name, System.IO.Path.GetFileName(ContainingFolderPath), StringComparison.Ordinal))
+            {
+                if (string.Equals(ForcedSortName, Name, StringComparison.Ordinal))
+                {
+                    ForcedSortName = null;
+                }
+
+                Name = newItem.Name;
+                updateType |= ItemUpdateType.MetadataImport;
+            }
+
+            return updateType;
+        }
+
         /// <inheritdoc />
         public override bool BeforeMetadataRefresh(bool replaceAllMetadata)
         {

@@ -81,6 +81,7 @@ Editionen
 Mehrteilige Videos (Name - pt1.mkv, Name - pt2.mkv)
 - Laufzeit, "Weiterschauen" und "Gesehen" gelten für alle Teile zusammen.
   Auch der Fortschritt in einem weiteren Teil zählt für den Titel.
+- NFO und Bilder gibt es nur für den ersten Teil.
 
 Bewertungen
 - Eigene Bewertung je Benutzer von 0 bis 10.
@@ -132,6 +133,8 @@ NFO-Dateien
   mit einer Meldung abgelehnt, automatisch wird keine ID vergeben.
 - Das Erscheinungsdatum kommt immer aus der NFO, sonst aus der Meta-DB,
   auch bei "Nach fehlenden Metadaten suchen".
+- Der Titel aus einem Ordnernamen ist bei Filmen wie bei Serien ohne Jahr
+  und Zusätze: "Name (2011) {tmdb-5}" wird zu "Name".
 - Titel und Jahr aus dem Dateisystem bleiben, wenn weder NFO noch
   Meta-DB etwas dazu liefern.
 - Aus der Videodatei kommt bei Filmen, Episoden und Extras nur

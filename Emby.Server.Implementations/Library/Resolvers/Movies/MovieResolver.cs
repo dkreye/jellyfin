@@ -434,6 +434,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
                         var movie = new T
                         {
                             Path = path,
+                            Name = parseName ? GetTitle(path) : null,
                             VideoType = VideoType.Dvd
                         };
                         Set3DFormat(movie);
@@ -445,6 +446,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
                         var movie = new T
                         {
                             Path = path,
+                            Name = parseName ? GetTitle(path) : null,
                             VideoType = VideoType.BluRay
                         };
                         Set3DFormat(movie);
@@ -458,6 +460,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
                     var movie = new T
                     {
                         Path = path,
+                        Name = parseName ? GetTitle(path) : null,
                         VideoType = VideoType.Dvd
                     };
                     Set3DFormat(movie);
@@ -488,7 +491,7 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
                     movie.IsInMixedFolder = false;
                     if (collectionType == CollectionType.movies || collectionType is null)
                     {
-                        movie.Name = Path.GetFileName(movie.ContainingFolderPath);
+                        movie.Name = GetTitle(movie.ContainingFolderPath);
                     }
 
                     return movie;
@@ -580,6 +583,19 @@ namespace Emby.Server.Implementations.Library.Resolvers.Movies
 
             return returnVideo;
         }
+
+        /// <summary>
+        /// Gets the title from the folder of a movie: its name without the year and additions like {edition-Director's Cut}.
+        /// </summary>
+        private string GetTitle(string folder)
+        {
+            var name = Path.GetFileName(folder);
+            var title = VideoResolver.CleanDateTime(AdditionRegex().Replace(name, " ").Trim(), NamingOptions).Name?.Trim();
+            return string.IsNullOrEmpty(title) ? name : title;
+        }
+
+        [GeneratedRegex(@"\s*\{[^{}]*\}\s*", RegexOptions.CultureInvariant)]
+        private static partial Regex AdditionRegex();
 
         private bool IsInvalid(Folder parent, CollectionType? collectionType)
         {

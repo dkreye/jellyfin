@@ -543,6 +543,11 @@ namespace MediaBrowser.Controller.Entities
             return null;
         }
 
+        /// <inheritdoc />
+        /// <remarks>A further part belongs to the files of the first one, its image would become that of the whole video.</remarks>
+        public override bool IsSaveLocalMetadataEnabled()
+            => GetStackedVideo() is null && base.IsSaveLocalMetadataEnabled();
+
         internal override ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
         {
             var updateType = base.UpdateFromResolvedItem(newItem);
