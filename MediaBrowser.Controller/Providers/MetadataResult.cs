@@ -44,6 +44,11 @@ namespace MediaBrowser.Controller.Providers
         public bool IsUnlocked { get; set; }
 
         /// <summary>
+        /// Gets or sets the entries that an NFO has without a value, by their usual name. Unlike missing ones they say that there is nothing.
+        /// </summary>
+        public IReadOnlyCollection<string> EmptyEntries { get; set; } = [];
+
+        /// <summary>
         /// Gets or sets the language the fetched metadata is in.
         /// </summary>
         public string ResultLanguage { get; set; }

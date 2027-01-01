@@ -8,6 +8,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Collections;
 using MediaBrowser.Controller.Configuration;
@@ -1058,6 +1059,11 @@ namespace MediaBrowser.Providers.Manager
                 var remoteResult = await ExecuteRemoteProviders(temp, logName, false, id, remoteProviders, cancellationToken).ConfigureAwait(false);
 
                 hasRemoteMetadata = remoteResult.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
+                if (localResult is not null && options.SearchResult is null)
+                {
+                    Clear(temp, localResult.EmptyEntries);
+                }
+
                 if (isReadOnly)
                 {
                     foreach (var key in temp.Item.GetMatches().Where(i => !localMatches.Contains(i)).ToList())
@@ -1121,7 +1127,8 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <summary>
-        /// Gives an item everything its NFO says, even if a field is locked. What the NFO does not have stays as it is.
+        /// Gives an item everything its NFO says, even if a field is locked. What the NFO does not have stays as it is,
+        /// an empty entry clears the field.
         /// </summary>
         private void TakeOver(MetadataResult<TItemType> nfo, MetadataResult<TItemType> metadata)
         {
@@ -1138,12 +1145,74 @@ namespace MediaBrowser.Providers.Manager
             nfo.Item.PreferredMetadataCountryCode ??= item.PreferredMetadataCountryCode;
             nfo.Item.PreferredMetadataLanguage ??= item.PreferredMetadataLanguage;
             nfo.Item.DateModified = item.DateModified;
+            if (nfo.People is not { Count: > 0 })
+            {
+                nfo.People = LibraryManager.GetPeople(item);
+            }
+
             MergeData(metadata, nfo, [], false, false);
             MergeData(nfo, metadata, [], true, true);
 
             // An item has to leave a collection when its tag is removed
             item.Tags = TagCollection.RemoveStale(item.Tags, tags);
             item.NfoTicks = nfo.Item.NfoTicks ?? 0;
+            Clear(metadata, nfo.EmptyEntries);
+        }
+
+        private static void Clear(MetadataResult<TItemType> result, IReadOnlyCollection<string> entries)
+        {
+            var item = result.Item;
+            foreach (var entry in entries)
+            {
+                switch (entry)
+                {
+                    case "plot":
+                        item.Overview = null;
+                        break;
+                    case "tagline":
+                        item.Tagline = null;
+                        break;
+                    case "originaltitle":
+                        item.OriginalTitle = null;
+                        break;
+                    case "mpaa":
+                        item.OfficialRating = null;
+                        break;
+                    case "customrating":
+                        item.CustomRating = null;
+                        break;
+                    case "premiered":
+                        item.PremiereDate = null;
+                        break;
+                    case "genre":
+                        item.Genres = [];
+                        break;
+                    case "tag":
+                        item.Tags = [];
+                        break;
+                    case "studio":
+                        item.Studios = [];
+                        break;
+                    case "country":
+                        item.ProductionLocations = [];
+                        break;
+                    case "trailer":
+                        item.RemoteTrailers = [];
+                        break;
+                    case "actor":
+                        RemovePeople(PersonKind.Actor, PersonKind.GuestStar);
+                        break;
+                    case "director":
+                        RemovePeople(PersonKind.Director);
+                        break;
+                    case "writer":
+                        RemovePeople(PersonKind.Writer);
+                        break;
+                }
+            }
+
+            void RemovePeople(params PersonKind[] kinds)
+                => result.People = result.People?.Where(i => !kinds.Contains(i.Type)).ToList();
         }
 
         /// <inheritdoc />

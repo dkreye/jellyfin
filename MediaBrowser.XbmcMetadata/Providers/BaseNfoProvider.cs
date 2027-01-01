@@ -56,6 +56,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
                 Fetch(result, path, cancellationToken);
                 if (IsFileOfItem)
                 {
+                    result.EmptyEntries = NfoUpdater.GetEmptyEntries(File.ReadAllText(path));
                     result.Item.NfoTicks = _fileSystem.GetLastWriteTimeUtc(file).Ticks;
                 }
 

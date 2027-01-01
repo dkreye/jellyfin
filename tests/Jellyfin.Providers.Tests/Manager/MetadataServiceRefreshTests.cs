@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -421,6 +422,50 @@ namespace Jellyfin.Providers.Tests.Manager
                 Assert.Equal(expected, item.GetProviderId(MetadataProvider.Tmdb) + "/" + item.GetProviderId(MetadataProvider.Imdb));
                 Assert.Equal(isGone ? null : expected, askedIds);
             }
+        }
+
+        [Theory]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        [InlineData(false, false)]
+        public async Task RefreshWithProviders_EmptyEntryOfNfo_ClearsField(bool isEmpty, bool replaceAll)
+        {
+            var item = new Movie { Name = "Film", Overview = "stored", Genres = ["stored"] };
+            item.SetProviderId(MetadataProvider.Tmdb, "1");
+
+            var nfo = new Movie();
+            nfo.SetProviderId(MetadataProvider.Tmdb, "1");
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = nfo, EmptyEntries = isEmpty ? ["plot", "genre", "actor"] : [] });
+
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie>
+                {
+                    HasMetadata = true,
+                    Item = new Movie { Overview = "online", Genres = ["online"], Tagline = "online" },
+                    People = [new PersonInfo { Name = "Actor", Type = PersonKind.Actor }, new PersonInfo { Name = "Director", Type = PersonKind.Director }]
+                });
+
+            var metadata = new MetadataResult<Movie> { Item = item };
+            await new TestMetadataService().RefreshWithProvidersInternal(
+                metadata,
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = MetadataRefreshMode.FullRefresh,
+                    ReplaceAllMetadata = replaceAll,
+                    RemoveOldMetadata = replaceAll
+                },
+                [local.Object, remote.Object]).ConfigureAwait(true);
+
+            Assert.Equal(isEmpty ? null : "stored", item.Overview);
+            Assert.Equal(isEmpty ? string.Empty : "stored", string.Join(',', item.Genres));
+            Assert.Equal("online", item.Tagline);
+            Assert.Equal(isEmpty ? "Director" : "Actor,Director", string.Join(',', metadata.People.Select(i => i.Name)));
         }
 
         [Theory]

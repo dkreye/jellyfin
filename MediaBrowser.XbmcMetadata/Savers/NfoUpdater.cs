@@ -131,6 +131,28 @@ internal sealed partial class NfoUpdater
     }
 
     /// <summary>
+    /// Gets the names of the fields an NFO has without a value.
+    /// </summary>
+    /// <param name="nfo">The content of the NFO.</param>
+    /// <returns>The names.</returns>
+    public static IReadOnlyCollection<string> GetEmptyEntries(string nfo)
+    {
+        try
+        {
+            return Load(Split(nfo, "nfo").Xml).Root!.Elements()
+                .GroupBy(GetField, StringComparer.Ordinal)
+                .Where(i => i.All(j => string.IsNullOrWhiteSpace(j.Value)))
+                .Select(i => i.Key)
+                .ToList();
+        }
+        catch (XmlException)
+        {
+            // For example because it holds several episodes
+            return [];
+        }
+    }
+
+    /// <summary>
     /// Gets the entries of an NFO that an edit would contradict. All ids count, even if the NFO does not have them.
     /// </summary>
     /// <param name="nfo">The content of the NFO.</param>
@@ -142,7 +164,7 @@ internal sealed partial class NfoUpdater
         HashSet<string> fields;
         try
         {
-            fields = GetFields(Load(Split(nfo, current.Name.LocalName).Xml).Root!).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
+            fields = GetFields(Load(Split(nfo, current.Name.LocalName).Xml).Root!).Select(i => i.Key).Concat(GetEmptyEntries(nfo)).ToHashSet(StringComparer.Ordinal);
         }
         catch (XmlException)
         {

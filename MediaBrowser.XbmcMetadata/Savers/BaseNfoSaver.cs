@@ -673,22 +673,14 @@ namespace MediaBrowser.XbmcMetadata.Savers
 
             var options = config.GetNfoConfiguration();
 
-            if (item is MusicArtist)
+            // An empty entry would say that there must not be one
+            if (!string.IsNullOrWhiteSpace(overview))
             {
-                writer.WriteElementString("biography", overview);
-            }
-            else if (item is MusicAlbum)
-            {
-                writer.WriteElementString("review", overview);
-            }
-            else
-            {
-                writer.WriteElementString("plot", overview);
-            }
-
-            if (item is not Video)
-            {
-                writer.WriteElementString("outline", overview);
+                writer.WriteElementString(item switch { MusicArtist => "biography", MusicAlbum => "review", _ => "plot" }, overview);
+                if (item is not Video)
+                {
+                    writer.WriteElementString("outline", overview);
+                }
             }
 
             if (!string.IsNullOrWhiteSpace(item.CustomRating))

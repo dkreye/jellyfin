@@ -56,6 +56,15 @@ public class NfoUpdaterTests
         => Assert.Equal(expected, NfoUpdater.AddMissing(nfo, Parse("<title>Online</title><tmdbid>2</tmdbid><theporndbid>scenes/7</theporndbid><tmdbcolid>3</tmdbcolid>")));
 
     [Theory]
+    [InlineData("<movie><plot></plot><tagline/><genre> </genre><title>A</title></movie>", "plot,tagline,genre")]
+    [InlineData("<movie><plot/><review>Text</review><genre/><genre>Krimi</genre></movie>", "")]
+    [InlineData("<movie><actor><name></name></actor><credits/></movie>\nhttps://www.imdb.com/title/tt1/", "actor,writer")]
+    [InlineData("<episodedetails><plot/></episodedetails><episodedetails></episodedetails>", "")]
+    [InlineData("https://www.imdb.com/title/tt1/", "")]
+    public void GetEmptyEntries_OnlyWithoutAnyValue(string nfo, string expected)
+        => Assert.Equal(expected, string.Join(',', NfoUpdater.GetEmptyEntries(nfo)));
+
+    [Theory]
     [InlineData("<plot/>", "<plot>Neu</plot>", "<plot>Neu</plot>")]
     [InlineData("<plot>Alt</plot>", "<plot>Neu</plot><tagline>Neu</tagline>", "<plot>Alt</plot><tagline>Neu</tagline>")]
     [InlineData("<actor><name>A</name></actor>", "<actor><name>A</name><role>R</role></actor><actor><name>B</name></actor>", "<actor><name>A</name></actor>")]

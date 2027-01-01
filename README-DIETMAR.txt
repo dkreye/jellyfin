@@ -103,6 +103,11 @@ NFO-Dateien
 - Ermittelt Jellyfin online Angaben, die in der NFO fehlen, trägt es sie
   dort nach: IDs, Sammlung und alle Angaben zum Titel. Was schon darin
   steht, bleibt. Nur Tags, Studios und Länder werden um weitere ergänzt.
+- Fehlt ein Eintrag in der NFO, bleibt der gespeicherte Wert. Ein leerer
+  Eintrag wie <plot></plot> heißt leer: Der gespeicherte Wert verschwindet
+  und wird auch nicht online ergänzt. Gilt für plot, tagline, genre, tag,
+  studio, country, premiered, mpaa, customrating, originaltitle, trailer,
+  actor, director und writer.
 - Geändert werden nur die betroffenen Einträge. Reihenfolge, Kommentare,
   Einrückung, CDATA und unbekannte Einträge bleiben. <userrating> bleibt
   am Ende.
