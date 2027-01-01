@@ -1,4 +1,5 @@
 exec(open('bench/tpdb.py').read().split("K=('eins'")[0])
+import re
 BN='Boah, Bahn! Wir sitzen alle im selben Zug.'
 SB=f'/b/teile/{BN} (2025) {{imdb-tt36956506}}'; os.makedirs(SB)
 for t in ('pt1','pt2','pt3'): shutil.copy('/b/v.mkv',f'{SB}/{BN} - S01E04 - Fanpost für Lukas - {t}.mkv')
@@ -35,4 +36,19 @@ import urllib.request
 for a in P: 
     r=urllib.request.urlopen(f'{B}/Videos/{a}/stream?Static=true&MediaSourceId={a}&api_key={T}'); print('TE Stream',r.status,r.headers['Content-Length'])
 spiel(E[5],5); x=c('GET',f"/Users/{U}/Items/{E[5]}"); print('TE Einzelne Folge',x['RunTimeTicks']/S,x['UserData']['PlaybackPositionTicks']/S,'AdditionalParts' in x['MediaSources'][0])
+V={'scan':'MetadataRefreshMode=Default&ImageRefreshMode=Default&ReplaceAllMetadata=false','fehlende':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false','alle':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=true'}
+
+F=['TheMovieDb','The Open Movie Database']
+os.makedirs('/b/neu')
+for n in ('Xqzwv Unbekannter Titel Blorf (2011)','Jaws (1975)'): os.makedirs('/b/neu/'+n); shutil.copy('/b/v.mkv',f'/b/neu/{n}/{n}.mkv')
+c('POST','/Library/VirtualFolders?name=neu&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PathInfos':[{'Path':'/m/neu'}],'TypeOptions':[{'Type':'Movie','MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]}]}})
+def nfos(w):
+    for d,_,fs in os.walk('/b/neu'):
+        for f in fs:
+            if f.endswith('.nfo'): print('TE NFO',w,f,re.findall(r'<(?:title|lockdata|tmdbid|year|runtime)>[^<]*',open(d+'/'+f).read()),flush=True)
+    print('TE NFO',w,'Ende')
+scan(); time.sleep(15); nfos('Scan')
+for v in V:
+    for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']: c('POST',f"/Items/{i['Id']}/Refresh?{V[v]}")
+    time.sleep(12); nfos(v)
 print('TE fertig')
