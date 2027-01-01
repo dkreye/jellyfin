@@ -219,7 +219,7 @@ namespace MediaBrowser.Providers.Manager
                 images.AddRange(backdrops);
             }
 
-            if (images.Count == 0 || (!IsWritable(item.ContainingFolderPath) && (OutputFolder.GetRoot() is not { } outputFolder || !IsWritable(outputFolder))))
+            if (images.Count == 0 || (!OutputFolder.IsWritable(item.ContainingFolderPath) && !OutputFolder.IsWritable()))
             {
                 return false;
             }
@@ -229,19 +229,6 @@ namespace MediaBrowser.Providers.Manager
 
             bool IsInternal(ItemImageInfo image)
                 => image.IsLocalFile && image.Path.StartsWith(internalPath, StringComparison.OrdinalIgnoreCase) && File.Exists(image.Path);
-        }
-
-        private static bool IsWritable(string folder)
-        {
-            try
-            {
-                using var stream = new FileStream(Path.Combine(folder, "." + Guid.NewGuid().ToString("N") + ".tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return false;
-            }
         }
 
         /// <summary>
