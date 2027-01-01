@@ -85,7 +85,8 @@ namespace MediaBrowser.XbmcMetadata.Savers
             }
 
             // Check parent for null to avoid running this against things like video backdrops
-            if (item is Video video && item is not Episode && !video.ExtraType.HasValue)
+            // A further part of a video belongs to the NFO of the first one
+            if (item is Video video && item is not Episode && !video.ExtraType.HasValue && video.GetStackedVideo() is null)
             {
                 return updateType >= MinimumUpdateType;
             }

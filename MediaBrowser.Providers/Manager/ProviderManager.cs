@@ -828,6 +828,20 @@ namespace MediaBrowser.Providers.Manager
         }
 
         /// <inheritdoc/>
+        public bool IsMetadataFileMissing(BaseItem item)
+        {
+            // An artist without a folder of its own is not part of a library
+            if (!item.IsFileProtocol || item is MusicArtist { IsAccessedByName: true })
+            {
+                return false;
+            }
+
+            var libraryOptions = _libraryManager.GetLibraryOptions(item);
+            return _savers.OfType<IMetadataFileUpdater>()
+                .Any(i => IsSaverEnabledForItem(i, item, libraryOptions, ItemUpdateType.MetadataDownload, false) && i.CanCreateFile(item));
+        }
+
+        /// <inheritdoc/>
         public bool IsMetadataFileReadOnly(BaseItem item)
             => GetReadOnlyFiles(item).Any();
 

@@ -285,6 +285,25 @@ namespace MediaBrowser.XbmcMetadata.Savers
         }
 
         /// <inheritdoc />
+        public bool CanCreateFile(BaseItem item)
+        {
+            if (HasFileToKeep(item) || Path.GetDirectoryName(GetSavePath(item)) is not { Length: > 0 } folder || !Directory.Exists(folder))
+            {
+                return false;
+            }
+
+            try
+            {
+                using var stream = new FileStream(Path.Join(folder, "." + Path.GetRandomFileName()), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+
+        /// <inheritdoc />
         public Task ReplaceCollectionAsync(BaseItem item, OnlineCollection? former, OnlineCollection? current, CancellationToken cancellationToken)
             => ChangeFileAsync(
                 item,

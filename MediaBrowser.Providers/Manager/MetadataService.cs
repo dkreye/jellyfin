@@ -346,6 +346,12 @@ namespace MediaBrowser.Providers.Manager
                     || refreshOptions.ImageRefreshMode == MetadataRefreshMode.FullRefresh;
             }
 
+            // Every item gets an NFO, whether it is matched or not. After a failure the next refresh may still find a match.
+            if (hasRefreshedMetadata && refreshOptions.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly && ProviderManager.IsMetadataFileMissing(item))
+            {
+                updateType |= ItemUpdateType.MetadataDownload;
+            }
+
             updateType = await SaveInternal(item, refreshOptions, updateType, isFirstRefresh, requiresRefresh, refreshStampNeedsSaving, metadataResult, cancellationToken).ConfigureAwait(false);
 
             if (isIdentified)

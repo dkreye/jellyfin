@@ -102,6 +102,9 @@ Sammlungen
   Scan gleicht sie ab, außer bei gesperrten Sammlungen.
 
 NFO-Dateien
+- Jeder Titel bekommt eine NFO, auch ohne Treffer und auch beim einfachen
+  Scan. Fehlt sie, legt der nächste Scan sie an. Ausnahmen: Der Ordner ist
+  schreibgeschützt, oder eine Meta-DB war nicht erreichbar.
 - Vorhandene NFO haben Vorrang. Geändert werden sie beim Bearbeiten,
   Identifizieren und Aufheben der Zuordnung. Ein automatischer Treffer
   trägt nur nach, was fehlt.

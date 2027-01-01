@@ -48,6 +48,19 @@ public sealed class NfoSaverKeepTests : IDisposable
     }
 
     [Theory]
+    [InlineData(null, "", true)]
+    [InlineData("Film.nfo", "", false)]
+    [InlineData("movie.nfo", "", false)]
+    [InlineData(null, "missing", false)]
+    public void CanCreateFile_OnlyWithoutAnNfoInAnExistingFolder(string? existing, string folder, bool expected)
+    {
+        Create(existing);
+
+        Assert.Equal(expected, CreateMovieSaver().CanCreateFile(new Movie { Path = Path.Combine(_folder, folder, "Film.mkv") }));
+        Assert.Equal(existing is null ? 0 : 1, Directory.GetFiles(_folder).Length);
+    }
+
+    [Theory]
     [InlineData(null, false)]
     [InlineData("tvshow.nfo", true)]
     public void HasFileToKeep_Series(string? existing, bool expected)

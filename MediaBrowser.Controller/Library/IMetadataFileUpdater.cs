@@ -20,6 +20,13 @@ public interface IMetadataFileUpdater : IMetadataFileSaver
     bool HasWritableFile(BaseItem item);
 
     /// <summary>
+    /// Gets a value indicating whether the item has no file yet, but could get one.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns>Whether there is no file and its folder is not read-only.</returns>
+    bool CanCreateFile(BaseItem item);
+
+    /// <summary>
     /// Gets the entries a file of the item would have now.
     /// </summary>
     /// <param name="item">The item.</param>

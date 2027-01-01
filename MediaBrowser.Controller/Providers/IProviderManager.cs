@@ -208,6 +208,13 @@ namespace MediaBrowser.Controller.Providers
         Func<Task> PrepareMetadataFileEdit(IEnumerable<BaseItem> items);
 
         /// <summary>
+        /// Checks whether an item should have a metadata file, but has none yet.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>Whether a file is missing and can be created.</returns>
+        bool IsMetadataFileMissing(BaseItem item);
+
+        /// <summary>
         /// Checks whether an item has a metadata file that is read, but cannot be written. Such an item cannot get other ids.
         /// </summary>
         /// <param name="item">The item.</param>
