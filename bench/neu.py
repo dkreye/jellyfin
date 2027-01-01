@@ -35,4 +35,6 @@ if os.path.exists(n):
     s=open(n).read(); open(n,'w').write(s.replace('</title>','</title>\n  <tmdbid>578</tmdbid>',1)); scan(); time.sleep(15); nfos('ID von Hand, Scan')
     for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']:
         x=c('GET',f"/Users/{U}/Items/{i['Id']}"); print('NE Anzeige',x['Name'].replace(X,'X'),x.get('ProductionYear'),(x.get('Overview') or '-')[:25],len(x['People']),x['ProviderIds'])
+import glob
+for l in glob.glob('/b/**/log_*.log',recursive=True)+glob.glob('/b/**/*.log',recursive=True): print('NE Log',l,[x[:200] for x in open(l,errors='replace') if 'metadata saver' in x or 'DllNotFound' in x or 'EntryPoint' in x][:5])
 print('NE fertig')
