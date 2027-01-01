@@ -340,6 +340,45 @@ namespace Jellyfin.Providers.Tests.Manager
         }
 
         [Theory]
+        [InlineData(MetadataRefreshMode.Default, false)]
+        [InlineData(MetadataRefreshMode.FullRefresh, false)]
+        [InlineData(MetadataRefreshMode.FullRefresh, true)]
+        public async Task RefreshWithProviders_FirstMatch_NfoStaysAndOnlineFillsTheRest(MetadataRefreshMode mode, bool replaceAll)
+        {
+            var item = new Movie { Name = "File name", Tagline = "stored" };
+            var online = new Movie { Name = "Online", Overview = "online", Tagline = "online", Genres = ["online"] };
+            online.SetProviderId(MetadataProvider.Tmdb, "1");
+
+            var local = new Mock<ILocalMetadataProvider<Movie>>(MockBehavior.Loose);
+            local.Setup(p => p.Name).Returns("Local");
+            local.Setup(p => p.GetMetadata(It.IsAny<ItemInfo>(), It.IsAny<IDirectoryService>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = new Movie { Name = "Nfo" }, EmptyEntries = ["plot"] });
+            var remote = new Mock<IRemoteMetadataProvider<Movie, MovieInfo>>(MockBehavior.Loose);
+            remote.Setup(p => p.Name).Returns("Remote");
+            remote.Setup(p => p.GetMetadata(It.IsAny<MovieInfo>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MetadataResult<Movie> { HasMetadata = true, Item = online });
+
+            var result = await new TestMovieMetadataService().RefreshWithProvidersInternal(
+                new MetadataResult<Movie> { Item = item },
+                new MovieInfo { Name = item.Name },
+                new MetadataRefreshOptions(Mock.Of<IDirectoryService>())
+                {
+                    MetadataRefreshMode = mode,
+                    ReplaceAllMetadata = replaceAll,
+                    RemoveOldMetadata = replaceAll
+                },
+                [local.Object, remote.Object]).ConfigureAwait(true);
+
+            Assert.True(result.IsNewlyMatched);
+            Assert.True(result.CanCompleteNfo);
+            Assert.Equal("Nfo", item.Name);
+            Assert.Null(item.Overview);
+            Assert.Equal("online", item.Tagline);
+            Assert.Equal(["online"], item.Genres);
+            Assert.Equal("1", item.GetProviderId(MetadataProvider.Tmdb));
+        }
+
+        [Theory]
         [InlineData(null, true, true)]
         [InlineData(null, false, false)]
         [InlineData("1", true, false)]

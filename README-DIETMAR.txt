@@ -99,7 +99,8 @@ Sammlungen
 
 NFO-Dateien
 - Vorhandene NFO haben Vorrang. Geändert werden sie beim Bearbeiten,
-  Identifizieren, Aufheben der Zuordnung und bei einem neuen Treffer.
+  Identifizieren und Aufheben der Zuordnung. Ein automatischer Treffer
+  trägt nur nach, was fehlt.
 - Ermittelt Jellyfin online Angaben, die in der NFO fehlen, trägt es sie
   dort nach: IDs, Sammlung und alle Angaben zum Titel. Was schon darin
   steht, bleibt. Nur Tags, Studios und Länder werden um weitere ergänzt.

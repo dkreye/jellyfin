@@ -239,10 +239,11 @@ namespace MediaBrowser.Providers.Manager
                             cancellationToken).ConfigureAwait(false);
                     }
 
-                    // A match is the same whether a user picks it or not. Without an NFO this just matters for a search for
-                    // missing data, which would keep the file name as the title.
+                    // A search for missing data would keep the file name as the title. An NFO stays as it is, unlike with Identify.
                     if (result.IsNewlyMatched
-                        && (result.HasLocalMetadata || (refreshOptions.MetadataRefreshMode == MetadataRefreshMode.FullRefresh && !refreshOptions.ReplaceAllMetadata)))
+                        && !result.HasLocalMetadata
+                        && refreshOptions.MetadataRefreshMode == MetadataRefreshMode.FullRefresh
+                        && !refreshOptions.ReplaceAllMetadata)
                     {
                         item.ForcedSortName = null;
                         return await RefreshMetadata(
@@ -1059,7 +1060,7 @@ namespace MediaBrowser.Providers.Manager
                 var remoteResult = await ExecuteRemoteProviders(temp, logName, false, id, remoteProviders, cancellationToken).ConfigureAwait(false);
 
                 hasRemoteMetadata = remoteResult.UpdateType.HasFlag(ItemUpdateType.MetadataDownload);
-                if (localResult is not null && options.SearchResult is null)
+                if (localResult is not null)
                 {
                     Clear(temp, localResult.EmptyEntries);
                 }
@@ -1105,7 +1106,9 @@ namespace MediaBrowser.Providers.Manager
                     // A single failure is not enough: Identify asks for the erasure precisely because the
                     // previous match was wrong, and an unrelated provider throwing must not undo that.
                     // What the file says about a home or music video has just been read again.
-                    if (!options.RemoveOldMetadata || (refreshResult.Failures > 0 && !hasRemoteMetadata) || item is Video { IsDescribedByFile: true })
+                    // With the first match only the NFO and the online data count, the rest is from the file name.
+                    var isFirstMatch = refreshResult.IsNewlyMatched && localResult is not null;
+                    if ((!options.RemoveOldMetadata && !isFirstMatch) || (refreshResult.Failures > 0 && !hasRemoteMetadata) || item is Video { IsDescribedByFile: true })
                     {
                         // Add existing metadata to provider result if it does not exist there
                         MergeData(metadata, temp, [], false, false);
@@ -1113,7 +1116,8 @@ namespace MediaBrowser.Providers.Manager
 
                     var shouldReplace = (options.MetadataRefreshMode > MetadataRefreshMode.ValidationOnly && options.ReplaceAllMetadata)
                         // Case for Scan for new and updated files
-                        || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata);
+                        || (options.MetadataRefreshMode == MetadataRefreshMode.Default && !options.ReplaceAllMetadata)
+                        || isFirstMatch;
                     MergeData(temp, metadata, item.LockedFields, shouldReplace, true);
                 }
             }
