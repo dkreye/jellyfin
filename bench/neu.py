@@ -10,7 +10,12 @@ for s in ('/b/neutv/'+X+' Serie (2014)/Season 01','/b/neutv/Friends (1994)/Seaso
     os.makedirs(s); shutil.copy('/b/v.mkv',s+'/'+s.split('/')[3].split(' (')[0]+' S01E01.mkv')
 def lib(n,t,paths,typen):
     c('POST',f'/Library/VirtualFolders?name={n}&collectionType={t}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':True,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PreferredMetadataLanguage':'de','PathInfos':[{'Path':p} for p in paths],'TypeOptions':[{'Type':y,'MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]} for y in typen]}})
-lib('neu','movies',['/m/neu','/ro/neu'],['Movie']); lib('neutv','tvshows',['/m/neutv'],['Series','Season','Episode'])
+film('/b/neu',X+' Drei (2013) {edition-Lang}')
+TS='/b/neutv/Boah (2025)'; os.makedirs(TS)
+for t in ('pt1','pt2'): shutil.copy('/b/v.mkv',f'{TS}/Boah - S01E04 - Folge - {t}.mkv')
+RS='/b/ro/neutv/Brav (2025)'; os.makedirs(RS)
+for t in ('pt1','pt2'): shutil.copy('/b/v.mkv',f'{RS}/Brav - S01E04 - Folge - {t}.mkv')
+lib('neu','movies',['/m/neu','/ro/neu'],['Movie']); lib('neutv','tvshows',['/m/neutv','/ro/neutv'],['Series','Season','Episode'])
 M={}
 def nfos(w):
     global M; N={}
@@ -19,7 +24,7 @@ def nfos(w):
             for f in fs:
                 p=d+'/'+f
                 if f.endswith('.nfo'): N[p]=os.stat(p).st_mtime_ns
-                elif not f.endswith('.mkv') and not r.endswith('out'): print('NE Fremd',p)
+                elif not f.endswith('.mkv'): print('NE Bild',w,p)
     for p in sorted(N):
         if M.get(p)!=N[p]: print('NE',w,'neu' if p not in M else 'geaendert',p.replace(X,'X'),re.findall(r'<(?:title|lockdata|tmdbid|year|sorttitle|season|episode)>[^<]*',open(p).read()),flush=True)
     print('NE',w,'Ende, NFO gesamt',len(N)); M=N
