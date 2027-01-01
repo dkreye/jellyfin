@@ -1,8 +1,33 @@
+import re
 exec(open('bench/tpdb.py').read().split("K=('eins'")[0])
-P=[p for p in c('GET','/Plugins') if 'Porn' in p['Name']][0]['Id']; x=c('GET',f'/Plugins/{P}/Configuration'); x['MetadataAPIToken']='test'; c('POST',f'/Plugins/{P}/Configuration',x)
-def lib(n,p): c('POST',f'/Library/VirtualFolders?name={n}&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'PathInfos':[{'Path':p}],'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'TypeOptions':[{'Type':'Movie','MetadataFetchers':TF,'MetadataFetcherOrder':TF,'ImageFetchers':['ThePornDB'],'ImageFetcherOrder':['ThePornDB']}]}})
-for n in ('Dabei. Oil. Latex. (2022)','Anal. Oil. Latex. (2022)'): os.makedirs(f'/b/neu/{n}'); shutil.copy('/b/v.mkv',f'/b/neu/{n}/{n}.mkv')
-os.makedirs('/b/nfoout/aktiv',exist_ok=True); lib('neu','/m/neu'); scan(); time.sleep(15)
-for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path,People')['Items']:
-    p=i['Path']; f=p.replace('/m/','/b/') if p.startswith('/m') else '/b/nfoout/aktiv'+p; f=f[:-3]+'nfo'
-    print('NEU',p,i['Name'],[(x['Name'],x['Type']) for x in i['People']],'BILDER',sorted(os.path.basename(z) for z in glob.glob(glob.escape(os.path.dirname(f))+'/*')),i.get('BackdropImageTags'),'NFO',re.sub(r'\s+',' ',open(f).read()) if os.path.exists(f) else None,flush=True)
+F=['TheMovieDb','The Open Movie Database']; X='Xqzwv Unbekannter Blorf'
+def film(d,n,teile=('',)):
+    os.makedirs(f'{d}/{n}')
+    for t in teile: shutil.copy('/b/v.mkv',f'{d}/{n}/{n}{t}.mkv')
+film('/b/neu',X+' (2011)'); film('/b/neu','Jaws (1975)'); film('/b/neu',X+' Zwei (2012)',(' - pt1',' - pt2')); film('/b/ro/neu',X+' Ro (2013)')
+os.makedirs('/b/neu/Jaws (1975)/trailers'); shutil.copy('/b/v.mkv','/b/neu/Jaws (1975)/trailers/Trailer.mkv')
+for s in ('/b/neutv/'+X+' Serie (2014)/Season 01','/b/neutv/Friends (1994)/Season 01'):
+    os.makedirs(s); shutil.copy('/b/v.mkv',s+'/'+s.split('/')[3].split(' (')[0]+' S01E01.mkv')
+def lib(n,t,paths,typen):
+    c('POST',f'/Library/VirtualFolders?name={n}&collectionType={t}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':True,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PreferredMetadataLanguage':'de','PathInfos':[{'Path':p} for p in paths],'TypeOptions':[{'Type':y,'MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]} for y in typen]}})
+lib('neu','movies',['/m/neu','/ro/neu'],['Movie']); lib('neutv','tvshows',['/m/neutv'],['Series','Season','Episode'])
+M={}
+def nfos(w):
+    global M; N={}
+    for r in ('/b/neu','/b/neutv','/b/ro','/b/nfoout'):
+        for d,_,fs in os.walk(r):
+            for f in fs:
+                p=d+'/'+f
+                if f.endswith('.nfo'): N[p]=os.stat(p).st_mtime_ns
+                elif not f.endswith('.mkv') and not r.endswith('out'): print('NE Fremd',p)
+    for p in sorted(N):
+        if M.get(p)!=N[p]: print('NE',w,'neu' if p not in M else 'geaendert',p.replace(X,'X'),re.findall(r'<(?:title|lockdata|tmdbid|year|sorttitle|season|episode)>[^<]*',open(p).read()),flush=True)
+    print('NE',w,'Ende, NFO gesamt',len(N)); M=N
+scan(); time.sleep(20); nfos('Scan 1'); scan(); time.sleep(10); nfos('Scan 2')
+n=f'/b/neu/{X} (2011)/{X} (2011).nfo'
+if os.path.exists(n):
+    os.remove(n); M.pop(n); scan(); time.sleep(10); nfos('NFO geloescht, Scan')
+    s=open(n).read(); open(n,'w').write(s.replace('</title>','</title>\n  <tmdbid>578</tmdbid>',1)); scan(); time.sleep(15); nfos('ID von Hand, Scan')
+    for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Movie&Fields=Path')['Items']:
+        x=c('GET',f"/Users/{U}/Items/{i['Id']}"); print('NE Anzeige',x['Name'].replace(X,'X'),x.get('ProductionYear'),(x.get('Overview') or '-')[:25],len(x['People']),x['ProviderIds'])
+print('NE fertig')
