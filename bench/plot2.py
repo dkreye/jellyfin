@@ -2,7 +2,7 @@ exec(open('bench/tpdb.py').read().split("K=('eins'")[0])
 P=[p for p in c('GET','/Plugins') if 'Porn' in p['Name']][0]['Id']; x=c('GET',f'/Plugins/{P}/Configuration'); x['MetadataAPIToken']='test'; c('POST',f'/Plugins/{P}/Configuration',x)
 os.makedirs('/b/nfoout/aktiv',exist_ok=True); O='/b/nfoout/aktiv'
 V={'scan':'MetadataRefreshMode=Default&ImageRefreshMode=Default&ReplaceAllMetadata=false','fehlende':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=false','alle':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=true'}
-n='Dabei. Oil. Latex. (2022)'; A=('anders','ergaenzt','neuer Eintrag','leer','ohne ID','alte Zeit','Review','Kleinstzeit')
+n='Dabei. Oil. Latex. (2022)'; A=('anders','leer','leer kurz','alles leer','weg')
 K=[(a,v) for a in A for v in V]; key=lambda k:'-'.join(k).replace(' ','_')
 src=lambda k:f'/b/ro/pq/{key(k)}/{n}/{n}.nfo'; out=lambda k:src(k).replace('/b/',O+'/',1)
 def nfo(k,plot):
@@ -21,22 +21,24 @@ def zurueck():
             p=os.path.join(d,f); z+=1; q=p.replace(O+'/','/b/',1); shutil.copy2(p,q); os.remove(p)
     print('PQ verschoben',z)
 zurueck(); scan(); time.sleep(12); zurueck()
-def get(t='Movie'): return {i['Path']:i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={t}&Fields=Path,Overview')['Items']}
+def get(t='Movie'): return {i['Path']:i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={t}&Fields=Path,Overview,People,Genres,Studios,Tags')['Items']}
 I=get(); it=lambda k,I:I[src(k).replace('/b/','/',1)[:-3]+'mkv']
 pl=lambda p: re.findall('<(?:plot|review)[^>]*>[^<]*',open(p).read()) if os.path.exists(p) else None
 for k in K:
     print('PQ vorher |',key(k),'|',it(k,I).get('Overview'),'|',pl(src(k)),pl(out(k))); t=open(src(k)).read(); s=os.stat(src(k))
-    if k[0]=='neuer Eintrag': t=re.sub(r'\n *<plot>[^<]*</plot>','',t).replace('</title>\n','</title>\n  <plot>NEU</plot>\n',1)
-    elif k[0]=='leer': t=re.sub('<plot>[^<]*','<plot>',t)
-    elif k[0]=='ergaenzt': t=re.sub('<plot>([^<]*)',r'<plot>\1 NEU',t)
-    elif k[0]=='Review': t=t.replace('</movie>','  <review></review>\n</movie>').replace('<plot>ALT','<plot>NEU')
+    if k[0]=='leer': t=re.sub('<plot>[^<]*','<plot>',t)
+    elif k[0]=='leer kurz': t=re.sub('<plot>[^<]*</plot>','<plot/>',t)
+    elif k[0]=='weg': t=re.sub(r'\n *<plot>[^<]*</plot>','',t); t=re.sub(r'\n *<actor>.*?</actor>','',t,flags=re.S); t=re.sub(r'\n *<genre>[^<]*</genre>','',t)
+    elif k[0]=='alles leer': t=re.sub(r'\n *<(actor)>.*?</\1>','',t,flags=re.S); t=re.sub(r'\n *<(plot|genre|studio|tag|premiered|releasedate|director)>[^<]*</\1>','',t); t=t.replace('</title>\n','</title>\n  <plot></plot>\n  <genre></genre>\n  <studio></studio>\n  <tag></tag>\n  <premiered></premiered>\n  <actor></actor>\n  <director></director>\n',1)
     else: t=re.sub('<plot>[^<]*','<plot>NEU',t)
     open(src(k),'w').write(t)
     if k[0]=='alte Zeit': os.utime(src(k),ns=(s.st_atime_ns,s.st_mtime_ns))
     if k[0]=='Kleinstzeit': os.utime(src(k),ns=(s.st_atime_ns,s.st_mtime_ns+50))
 for k in K: c('POST',f"/Items/{it(k,I)['Id']}/Refresh?{V[k[1]]}")
+
+def voll(i): return [i.get('Overview'),i.get('PremiereDate','-')[:10],i.get('Genres'),[x['Name'] for x in i.get('Studios',[])],i.get('Tags'),[x['Name'] for x in i.get('People',[])]]
 time.sleep(25); I=get()
-for k in K: print('PQ nachher |',key(k),'|',it(k,I).get('Overview'),'| Original',pl(src(k)),'| Kopie',pl(out(k)),flush=True)
+for k in K: print('PQ nachher |',key(k),'|',voll(it(k,I)),'| Original',pl(src(k)),'| Kopie',pl(out(k)),flush=True)
 for v in V:
     for p in (SR+'/tvshow.nfo',E+'.nfo'): t=open(p).read(); open(p,'w').write(re.sub('<plot>[^<]*','<plot>NEU '+v,t))
     S=get('Series'); F=get('Episode'); [c('POST',f"/Items/{i['Id']}/Refresh?Recursive=true&{V[v]}") for i in S.values()]; time.sleep(8)
