@@ -43,4 +43,18 @@ for v in V:
     for p in (SR+'/tvshow.nfo',E+'.nfo'): t=open(p).read(); open(p,'w').write(re.sub('<plot>[^<]*','<plot>NEU '+v,t))
     S=get('Series'); F=get('Episode'); [c('POST',f"/Items/{i['Id']}/Refresh?Recursive=true&{V[v]}") for i in S.values()]; time.sleep(8)
     print('PQ Serie |',v,'|',[i.get('Overview') for i in get('Series').values()],[i.get('Overview') for i in get('Episode').values()],flush=True)
+
+B='Boah, Bahn! Wir sitzen alle im selben Zug.'
+SB=f'/b/teile/{B} (2025) {{imdb-tt36956506}}'; os.makedirs(SB); ST=f'/b/teile/Serie mit Staffel (2001)/Season 01'; os.makedirs(ST)
+for e in (3,4):
+    for t in ((' part1',' part2') if e==4 else ('',)): shutil.copy('/b/v.mkv',f'{SB}/{B} - S01E0{e} - Fanpost für Lukas{t}.mkv')
+open(f'{SB}/{B} - S01E04 - Fanpost für Lukas part1.nfo','w').write('<episodedetails>\n  <title>Fanpost NFO</title>\n  <season>1</season>\n  <episode>4</episode>\n  <plot>Text aus part1.nfo</plot>\n</episodedetails>\n')
+for t in (' part1',' part2',' part3'): shutil.copy('/b/v.mkv',f'{ST}/Serie mit Staffel S01E01{t}.mkv')
+shutil.copy('/b/v.mkv',f'{ST}/Serie mit Staffel S01E02.mkv')
+c('POST','/Library/VirtualFolders?name=teile&collectionType=tvshows&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':False,'MetadataSavers':[],'PathInfos':[{'Path':'/m/teile'}],'TypeOptions':[{'Type':y,'MetadataFetchers':[],'MetadataFetcherOrder':[],'ImageFetchers':[],'ImageFetcherOrder':[]} for y in ('Series','Season','Episode')]}})
+scan(); time.sleep(12)
+for i in sorted(c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Episode&Fields=Path,Overview,MediaSources,RunTimeTicks')['Items'],key=lambda i:i['Path']):
+    if '/teile/' not in i['Path']: continue
+    x=c('GET',f"/Users/{U}/Items/{i['Id']}"); q=c('GET',f"/Videos/{i['Id']}/AdditionalParts?userId={U}")
+    print('PQ Teile |',os.path.basename(i['Path']),'|',i['Name'],'S',i.get('ParentIndexNumber'),'E',i.get('IndexNumber'),'|',i.get('Overview'),'| PartCount',x.get('PartCount'),'Versionen',len(x.get('MediaSources',[])),'| weitere',[(y['Name'],(y.get('RunTimeTicks')or 0)//10**7) for y in q['Items']],'Laufzeit',(x.get('RunTimeTicks')or 0)//10**7,x.get('CumulativeRunTimeTicks'),flush=True)
 print('PQ fertig')
