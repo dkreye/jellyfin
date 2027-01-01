@@ -10,7 +10,7 @@ def nfo(k,plot):
     return '<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<movie>\n  <title>Titel</title>\n'+('' if plot is None else f'  <plot>{plot}</plot>\n')+'  <year>2016</year>\n'+i+'</movie>\n'
 for k in K:
     os.makedirs(os.path.dirname(src(k))); shutil.copy('/b/v.mkv',src(k)[:-3]+'mkv'); open(src(k),'w').write(nfo(k,None if k[0]=='neuer Eintrag' else 'ALT'))
-T=os.path.join('/b/ro/ps','Serie (2001)'); os.makedirs(T+'/Season 01'); open(T+'/tvshow.nfo','w').write('<tvshow>\n  <title>Serie</title>\n  <plot>ALT</plot>\n</tvshow>\n'); E=T+'/Season 01/Serie S01E01'; shutil.copy('/b/v.mkv',E+'.mkv'); open(E+'.nfo','w').write('<episodedetails>\n  <title>Folge</title>\n  <season>1</season>\n  <episode>1</episode>\n  <plot>ALT</plot>\n</episodedetails>\n')
+SR=os.path.join('/b/ro/ps','Serie (2001)'); os.makedirs(SR+'/Season 01'); open(SR+'/tvshow.nfo','w').write('<tvshow>\n  <title>Serie</title>\n  <plot>ALT</plot>\n</tvshow>\n'); E=SR+'/Season 01/Serie S01E01'; shutil.copy('/b/v.mkv',E+'.mkv'); open(E+'.nfo','w').write('<episodedetails>\n  <title>Folge</title>\n  <season>1</season>\n  <episode>1</episode>\n  <plot>ALT</plot>\n</episodedetails>\n')
 def lib(nm,t,p,F): c('POST',f'/Library/VirtualFolders?name={nm}&collectionType={t}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PathInfos':[{'Path':p}],'TypeOptions':[{'Type':y,'MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]} for y in ('Movie','Series','Season','Episode')]}})
 lib('pq','movies','/ro/pq',TF); lib('ps','tvshows','/ro/ps',[]); scan(); time.sleep(20)
 # Kopien wie mit einem Verschiebeskript zum Original bringen
@@ -38,7 +38,7 @@ for k in K: c('POST',f"/Items/{it(k,I)['Id']}/Refresh?{V[k[1]]}")
 time.sleep(25); I=get()
 for k in K: print('PQ nachher |',key(k),'|',it(k,I).get('Overview'),'| Original',pl(src(k)),'| Kopie',pl(out(k)),flush=True)
 for v in V:
-    for p in (T+'/tvshow.nfo',E+'.nfo'): t=open(p).read(); open(p,'w').write(re.sub('<plot>[^<]*','<plot>NEU '+v,t))
+    for p in (SR+'/tvshow.nfo',E+'.nfo'): t=open(p).read(); open(p,'w').write(re.sub('<plot>[^<]*','<plot>NEU '+v,t))
     S=get('Series'); F=get('Episode'); [c('POST',f"/Items/{i['Id']}/Refresh?Recursive=true&{V[v]}") for i in S.values()]; time.sleep(8)
     print('PQ Serie |',v,'|',[i.get('Overview') for i in get('Series').values()],[i.get('Overview') for i in get('Episode').values()],flush=True)
 print('PQ fertig')
