@@ -509,6 +509,40 @@ namespace MediaBrowser.Controller.Entities
                 .OrderBy(i => i.SortName);
         }
 
+        /// <summary>
+        /// Gets the runtime of all parts together. <see cref="BaseItem.RunTimeTicks"/> is just that of the first file.
+        /// </summary>
+        /// <returns>The runtime, or 0 if that of the first file is unknown.</returns>
+        public override long GetRunTimeTicksForPlayState()
+            => IsStacked && RunTimeTicks > 0
+                ? RunTimeTicks.Value + GetAdditionalParts().Sum(i => i.RunTimeTicks ?? 0)
+                : base.GetRunTimeTicksForPlayState();
+
+        /// <summary>
+        /// Gets the video this file continues, as the parts of a video share its progress and played status.
+        /// </summary>
+        /// <returns>The video and where this file begins in it, or null if this is not an additional part.</returns>
+        public (Video Video, long StartTicks)? GetStackedVideo()
+        {
+            if (OwnerId.IsEmpty() || ExtraType.HasValue || GetOwner() is not Video { IsStacked: true } video)
+            {
+                return null;
+            }
+
+            var startTicks = video.RunTimeTicks ?? 0;
+            foreach (var part in video.GetAdditionalParts())
+            {
+                if (part.Id.Equals(Id))
+                {
+                    return (video, startTicks);
+                }
+
+                startTicks += part.RunTimeTicks ?? 0;
+            }
+
+            return null;
+        }
+
         internal override ItemUpdateType UpdateFromResolvedItem(BaseItem newItem)
         {
             var updateType = base.UpdateFromResolvedItem(newItem);

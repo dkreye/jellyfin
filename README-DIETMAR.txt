@@ -78,6 +78,10 @@ Editionen
 - <edition> der NFO oder {edition-X} im Dateinamen, für Filme und Serien.
 - Ein Titel kennt seine anderen Editionen (Anzeige in Plezy+).
 
+Mehrteilige Videos (Name - pt1.mkv, Name - pt2.mkv)
+- Laufzeit, "Weiterschauen" und "Gesehen" gelten für alle Teile zusammen.
+  Auch der Fortschritt in einem weiteren Teil zählt für den Titel.
+
 Bewertungen
 - Eigene Bewertung je Benutzer von 0 bis 10.
 - <userrating> der NFO als eigene Quelle, für alle Benutzer gleich.

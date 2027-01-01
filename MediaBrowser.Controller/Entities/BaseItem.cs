@@ -1291,6 +1291,13 @@ namespace MediaBrowser.Controller.Entities
                 info.Video3DFormat = video.Video3DFormat;
                 info.Timestamp = video.Timestamp;
 
+                if (video.IsStacked)
+                {
+                    info.AdditionalParts = video.GetAdditionalParts()
+                        .Select(i => GetVersionInfo(enablePathSubstitution, i, MediaSourceType.Default))
+                        .ToList();
+                }
+
                 if (video.IsShortcut && !string.IsNullOrEmpty(video.ShortcutPath))
                 {
                     var shortcutProtocol = MediaSourceManager.GetPathProtocol(video.ShortcutPath);
@@ -2815,18 +2822,15 @@ namespace MediaBrowser.Controller.Entities
             DtoOptions fields,
             (int Played, int Total)? precomputedCounts = null)
         {
-            if (RunTimeTicks.HasValue)
+            double pct = GetRunTimeTicksForPlayState();
+
+            if (pct > 0)
             {
-                double pct = RunTimeTicks.Value;
+                pct = userData.PlaybackPositionTicks / pct;
 
                 if (pct > 0)
                 {
-                    pct = userData.PlaybackPositionTicks / pct;
-
-                    if (pct > 0)
-                    {
-                        dto.PlayedPercentage = 100 * pct;
-                    }
+                    dto.PlayedPercentage = 100 * pct;
                 }
             }
         }

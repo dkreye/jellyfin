@@ -421,6 +421,11 @@ namespace Emby.Server.Implementations.Session
                         }
                     }
 
+                    if (GetProgressItem(libraryItem, info.MediaSourceId) is Video { IsStacked: true, RunTimeTicks: > 0 } stackedVideo)
+                    {
+                        runtimeTicks = stackedVideo.GetRunTimeTicksForPlayState();
+                    }
+
                     info.Item = GetItemInfo(libraryItem, mediaSource);
 
                     info.Item.RunTimeTicks = runtimeTicks;
@@ -762,6 +767,17 @@ namespace Emby.Server.Implementations.Session
         }
 
         /// <summary>
+        /// Gets the video a file belongs to if it is an additional part, with the position in the whole video.
+        /// </summary>
+        /// <param name="item">The played item.</param>
+        /// <param name="positionTicks">The position in its file.</param>
+        /// <returns>The video and the position in it.</returns>
+        private static (BaseItem Item, long? PositionTicks) GetWholeItem(BaseItem item, long? positionTicks)
+            => item is Video part && part.GetStackedVideo() is { } stacked
+                ? (stacked.Video, stacked.StartTicks + positionTicks)
+                : (item, positionTicks);
+
+        /// <summary>
         /// Used to report that playback has started for an item.
         /// </summary>
         /// <param name="info">The info.</param>
@@ -790,7 +806,10 @@ namespace Emby.Server.Implementations.Session
 
             var users = GetUsers(session);
 
-            if (libraryItem is not null)
+            var (wholeItem, wholePosition) = GetWholeItem(libraryItem, info.PositionTicks);
+
+            // With a further part the video just goes on
+            if (libraryItem is not null && ReferenceEquals(libraryItem, wholeItem))
             {
                 var progressItem = GetProgressItem(libraryItem, info.MediaSourceId);
                 foreach (var user in users)
@@ -806,7 +825,7 @@ namespace Emby.Server.Implementations.Session
 
             var eventArgs = new PlaybackStartEventArgs
             {
-                Item = libraryItem,
+                Item = wholeItem,
                 Users = users,
                 MediaSourceId = info.MediaSourceId,
                 MediaInfo = info.Item,
@@ -814,7 +833,7 @@ namespace Emby.Server.Implementations.Session
                 ClientName = session.Client,
                 DeviceId = session.DeviceId,
                 Session = session,
-                PlaybackPositionTicks = info.PositionTicks,
+                PlaybackPositionTicks = wholePosition,
                 PlaySessionId = info.PlaySessionId
             };
 
@@ -933,13 +952,15 @@ namespace Emby.Server.Implementations.Session
             var users = GetUsers(session);
             var ignoreSubtitles = _leftoverSubtitles.ContainsKey(session.Id);
 
+            var (wholeItem, wholePosition) = GetWholeItem(libraryItem, info.PositionTicks);
+
             // only update saved user data on actual check-ins, not automated ones
             if (libraryItem is not null && !isAutomated)
             {
-                var progressItem = GetProgressItem(libraryItem, info.MediaSourceId);
+                var progressItem = GetProgressItem(wholeItem, info.MediaSourceId);
                 foreach (var user in users)
                 {
-                    OnPlaybackProgress(user, progressItem, info, ignoreSubtitles);
+                    OnPlaybackProgress(user, progressItem, info, wholePosition, ignoreSubtitles);
                 }
             }
 
@@ -950,9 +971,9 @@ namespace Emby.Server.Implementations.Session
 
             var eventArgs = new PlaybackProgressEventArgs
             {
-                Item = libraryItem,
+                Item = wholeItem,
                 Users = users,
-                PlaybackPositionTicks = session.PlayState.PositionTicks,
+                PlaybackPositionTicks = wholePosition,
                 MediaSourceId = session.PlayState.MediaSourceId,
                 MediaInfo = info.Item,
                 DeviceName = session.DeviceName,
@@ -998,11 +1019,9 @@ namespace Emby.Server.Implementations.Session
             }
         }
 
-        private void OnPlaybackProgress(User user, BaseItem item, PlaybackProgressInfo info, bool ignoreSubtitles)
+        private void OnPlaybackProgress(User user, BaseItem item, PlaybackProgressInfo info, long? positionTicks, bool ignoreSubtitles)
         {
             var data = _userDataManager.GetUserData(user, item);
-
-            var positionTicks = info.PositionTicks;
 
             var changed = false;
 
@@ -1154,12 +1173,19 @@ namespace Emby.Server.Implementations.Session
             var users = GetUsers(session);
             var playedToCompletion = false;
 
+            var (wholeItem, wholePosition) = GetWholeItem(libraryItem, info.PositionTicks);
+            if (!wholePosition.HasValue && !ReferenceEquals(libraryItem, wholeItem))
+            {
+                // Without a position the file is taken as played to its end, which may not be that of the video
+                wholePosition = GetWholeItem(libraryItem, libraryItem.RunTimeTicks).PositionTicks;
+            }
+
             if (libraryItem is not null)
             {
-                var progressItem = GetProgressItem(libraryItem, info.MediaSourceId);
+                var progressItem = GetProgressItem(wholeItem, info.MediaSourceId);
                 foreach (var user in users)
                 {
-                    playedToCompletion = OnPlaybackStopped(user, progressItem, info.PositionTicks, info.Failed);
+                    playedToCompletion = OnPlaybackStopped(user, progressItem, wholePosition, info.Failed);
                 }
             }
 
@@ -1170,9 +1196,9 @@ namespace Emby.Server.Implementations.Session
 
             var eventArgs = new PlaybackStopEventArgs
             {
-                Item = libraryItem,
+                Item = wholeItem,
                 Users = users,
-                PlaybackPositionTicks = info.PositionTicks,
+                PlaybackPositionTicks = wholePosition,
                 PlayedToCompletion = playedToCompletion,
                 MediaSourceId = info.MediaSourceId,
                 MediaInfo = info.Item,

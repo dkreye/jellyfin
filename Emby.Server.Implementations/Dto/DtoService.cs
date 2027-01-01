@@ -1263,7 +1263,7 @@ namespace Emby.Server.Implementations.Dto
                 dto.ProviderIds = item.ProviderIds;
             }
 
-            dto.RunTimeTicks = item.RunTimeTicks;
+            dto.RunTimeTicks = item is Video { IsStacked: true, RunTimeTicks: > 0 } ? item.GetRunTimeTicksForPlayState() : item.RunTimeTicks;
 
             if (options.ContainsField(ItemFields.SortName))
             {

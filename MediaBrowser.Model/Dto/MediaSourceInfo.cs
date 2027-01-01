@@ -128,6 +128,11 @@ namespace MediaBrowser.Model.Dto
 
         public bool HasSegments { get; set; }
 
+        /// <summary>
+        /// Gets or sets the further files of a video with several parts. Its progress is that in all of them together.
+        /// </summary>
+        public IReadOnlyList<MediaSourceInfo> AdditionalParts { get; set; }
+
         [JsonIgnore]
         public MediaStream VideoStream
         {
