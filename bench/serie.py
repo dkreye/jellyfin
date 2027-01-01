@@ -2,15 +2,15 @@ exec(open('bench/tpdb.py').read().split("K=('eins'")[0])
 os.makedirs('/b/nfoout/aktiv',exist_ok=True); O='/b/nfoout/aktiv'
 V={'scan':'MetadataRefreshMode=Default&ImageRefreshMode=Default&ReplaceAllMetadata=false','fehlende':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=false','alle':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=Default&ReplaceAllMetadata=true'}
 # L: mit/ohne Staffelordner, je Variante eine Serie
-K=[(l,v) for l in ('ordner','flach') for v in V]; W='Breaking Bad (2008)'
-D=lambda k:f'/b/ro/se/{k[0]}-{k[1]}/{W}'
-def files(k): d=D(k); s=d+('/Season 01' if k[0]=='ordner' else ''); return {'serie':d+'/tvshow.nfo',**({'staffel':s+'/season.nfo'} if k[0]=='ordner' else {}),**{f'folge{e}':f'{s}/Breaking Bad S01E0{e}.nfo' for e in (1,2,3)}}
-def body(t,plot):
-    r,x={'serie':('tvshow','  <tmdbid>1396</tmdbid>\n'),'staffel':('season','  <seasonnumber>1</seasonnumber>\n')}.get(t,('episodedetails',f'  <season>1</season>\n  <episode>{t[-1]}</episode>\n'))
-    return f'<{r}>\n  <title>{"Breaking Bad" if t=="serie" else "NFO "+t}</title>\n  <plot>{plot}</plot>\n{x}</{r}>\n'
+K=[(l,v) for l in ('ordner','flach') for v in V]; X=dict(zip(K,(('Breaking Bad',1396),('Game of Thrones',1399),('Friends',1668),('The Office',2316),('The Sopranos',1398),('The Wire',1438))))
+D=lambda k:f'/b/ro/se/{k[0]}-{k[1]}/{X[k][0]}'
+def files(k): d=D(k); s=d+('/Season 01' if k[0]=='ordner' else ''); return {'serie':d+'/tvshow.nfo',**({'staffel':s+'/season.nfo'} if k[0]=='ordner' else {}),**{f'folge{e}':f'{s}/{X[k][0]} S01E0{e}.nfo' for e in (1,2,3)}}
+def body(k,t,plot):
+    r,x={'serie':('tvshow','  <tmdbid>'+str(X[k][1])+'</tmdbid>\n'),'staffel':('season','  <seasonnumber>1</seasonnumber>\n')}.get(t,('episodedetails',f'  <season>1</season>\n  <episode>{t[-1]}</episode>\n'))
+    return f'<{r}>\n  <title>{X[k][0] if t=="serie" else "NFO "+t}</title>\n  <plot>{plot}</plot>\n{x}</{r}>\n'
 for k in K:
     for t,p in files(k).items():
-        os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'w').write(body(t,'ALT'))
+        os.makedirs(os.path.dirname(p),exist_ok=True); open(p,'w').write(body(k,t,'ALT'))
         if 'folge' in t: shutil.copy('/b/v.mkv',p[:-3]+'mkv')
 F=['TheMovieDb']
 def lib(n,p,F,saver): c('POST',f'/Library/VirtualFolders?name={n}&collectionType=tvshows&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':saver,'MetadataSavers':['Nfo'] if saver else [],'PreferredMetadataLanguage':'de','PathInfos':[{'Path':x} for x in p],'TypeOptions':[{'Type':y,'MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]} for y in ('Series','Season','Episode')]}})
@@ -23,20 +23,22 @@ def zurueck():
 zurueck(); scan(); time.sleep(20); zurueck()
 pl=lambda p: re.findall('<plot[^>]*>[^<]{0,25}',open(p).read()) if os.path.exists(p) else None
 def show(w):
-    for i in sorted(c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Series,Season,Episode&Fields=Path,Overview,People,ProviderIds,Genres')['Items'],key=lambda i:(str(i.get('Path') or i.get('SeriesName')),i['Name'])):
-        p=i.get('Path') or ''
-        if '/teile/' in p: continue
-        x=c('GET',f"/Users/{U}/Items/{i['Id']}"); print('SE',w,'|',i['Type'],p.replace('/ro/se/','').replace(W,'*')[-48:] or '(ohne Ordner)','|',i['Name'],'|',(x.get('Overview') or '-')[:22],'| Leute',len(x.get('People',[])),'| G',len(x.get('Genres',[])),x.get('PremiereDate','-')[:10],list(x['ProviderIds']),flush=True)
-show('vorher')
+    r={}
+    for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Series,Season,Episode&Fields=Path')['Items']:
+        x=c('GET',f"/Users/{U}/Items/{i['Id']}"); sn=x['Name'] if i['Type']=='Series' else x.get('SeriesName')
+        k=next((k for k in K if X[k][0]==sn),None)
+        if k and (i['Type']!='Season' or x.get('IndexNumber')==1): r.setdefault(k,{})[{'Series':'serie','Season':'staffel'}.get(i['Type'],'folge'+str(x.get('IndexNumber')))]=f"{x['Name'][:16]}:{(x.get('Overview') or '-')[:12]}:L{len(x.get('People',[]))}:ID{len(x['ProviderIds'])}"
+    for k in K: print('SE',w,'|','-'.join(k),'|',{t:r.get(k,{}).get(t) for t in ('serie','staffel','folge1','folge2','folge3')},flush=True)
 def aendern(f):
     for k in K:
         for t,p in files(k).items(): s=open(p).read(); n=f(t,s); open(p,'w').write(n)
 def refresh():
     S=[i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Series&Fields=Path')['Items'] if '/se/' in i['Path']]
+    print('SE Serien',len(S))
     for i in S: c('POST',f"/Items/{i['Id']}/Refresh?Recursive=true&{V[i['Path'].split('/')[3].split('-')[1]]}")
     time.sleep(40)
 def kopien(w):
-    print('SE Kopien',w,{p.replace(O+'/ro/se/','').replace(W,'*'):pl(p) for d,_,fs in os.walk(O+'/ro') for p in [os.path.join(d,f) for f in fs]},flush=True)
+    print('SE Kopien',w,{p.replace(O+'/ro/se/',''):pl(p) for d,_,fs in os.walk(O+'/ro') for p in [os.path.join(d,f) for f in fs]},flush=True)
 # serie, staffel, folge1: Text; folge2: leer; folge3: Eintrag weg
 aendern(lambda t,s: re.sub('<plot>[^<]*','<plot>',s) if t=='folge2' else re.sub(r'\n *<plot>[^<]*</plot>','',s) if t=='folge3' else re.sub('<plot>[^<]*','<plot>NEU',s)); refresh(); show('geaendert'); kopien('geaendert'); zurueck()
 aendern(lambda t,s: re.sub('<plot>[^<]*','<plot>',s)); refresh(); show('alles leer'); kopien('alles leer'); zurueck()
