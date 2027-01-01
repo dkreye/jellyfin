@@ -316,7 +316,7 @@ public class NfoUpdaterTests
     [InlineData("", "title")]
     [InlineData("<title>Alt</title><rating>7</rating>", "rating")]
     [InlineData("<title>Alt</title><tmdbid>5</tmdbid>", "tmdbid")]
-    [InlineData("<title>Alt</title><genre>Drama</genre><outline>Neu</outline>", "")]
+    [InlineData("<title>Alt</title><genre>Drama</genre><outline>Neu</outline>", "genre")]
     public void GetContradictions_OnlyEntriesOfTheNfoAndIds(string current, string expected)
         => Assert.Equal(
             expected,
