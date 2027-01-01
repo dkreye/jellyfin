@@ -1,0 +1,44 @@
+exec(open('bench/tpdb.py').read().split("K=('eins'")[0])
+P=[p for p in c('GET','/Plugins') if 'Porn' in p['Name']][0]['Id']; x=c('GET',f'/Plugins/{P}/Configuration'); x['MetadataAPIToken']='test'; c('POST',f'/Plugins/{P}/Configuration',x)
+os.makedirs('/b/nfoout/aktiv',exist_ok=True); O='/b/nfoout/aktiv'
+V={'scan':'MetadataRefreshMode=Default&ImageRefreshMode=Default&ReplaceAllMetadata=false','fehlende':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=false','alle':'MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllMetadata=true'}
+n='Dabei. Oil. Latex. (2022)'; A=('anders','ergaenzt','neuer Eintrag','leer','ohne ID','alte Zeit','Review','Kleinstzeit')
+K=[(a,v) for a in A for v in V]; key=lambda k:'-'.join(k).replace(' ','_')
+src=lambda k:f'/b/ro/pq/{key(k)}/{n}/{n}.nfo'; out=lambda k:src(k).replace('/b/',O+'/',1)
+def nfo(k,plot):
+    i='' if k[0]=='ohne ID' else '  <theporndbid>movies/oil-1-Dabei</theporndbid>\n'
+    return '<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n<movie>\n  <title>Titel</title>\n'+('' if plot is None else f'  <plot>{plot}</plot>\n')+'  <year>2016</year>\n'+i+'</movie>\n'
+for k in K:
+    os.makedirs(os.path.dirname(src(k))); shutil.copy('/b/v.mkv',src(k)[:-3]+'mkv'); open(src(k),'w').write(nfo(k,None if k[0]=='neuer Eintrag' else 'ALT'))
+T=os.path.join('/b/ro/ps','Serie (2001)'); os.makedirs(T+'/Season 01'); open(T+'/tvshow.nfo','w').write('<tvshow>\n  <title>Serie</title>\n  <plot>ALT</plot>\n</tvshow>\n'); E=T+'/Season 01/Serie S01E01'; shutil.copy('/b/v.mkv',E+'.mkv'); open(E+'.nfo','w').write('<episodedetails>\n  <title>Folge</title>\n  <season>1</season>\n  <episode>1</episode>\n  <plot>ALT</plot>\n</episodedetails>\n')
+def lib(nm,t,p,F): c('POST',f'/Library/VirtualFolders?name={nm}&collectionType={t}&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PathInfos':[{'Path':p}],'TypeOptions':[{'Type':y,'MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]} for y in ('Movie','Series','Season','Episode')]}})
+lib('pq','movies','/ro/pq',TF); lib('ps','tvshows','/ro/ps',[]); scan(); time.sleep(20)
+# Kopien wie mit einem Verschiebeskript zum Original bringen
+def zurueck():
+    z=0
+    for d,_,fs in os.walk(O+'/ro'):
+        for f in fs:
+            p=os.path.join(d,f); z+=1; q=p.replace(O+'/','/b/',1); shutil.copy2(p,q); os.remove(p)
+    print('PQ verschoben',z)
+zurueck(); scan(); time.sleep(12); zurueck()
+def get(t='Movie'): return {i['Path']:i for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes={t}&Fields=Path,Overview')['Items']}
+I=get(); it=lambda k,I:I[src(k).replace('/b/','/',1)[:-3]+'mkv']
+pl=lambda p: re.findall('<(?:plot|review)[^>]*>[^<]*',open(p).read()) if os.path.exists(p) else None
+for k in K:
+    print('PQ vorher |',key(k),'|',it(k,I).get('Overview'),'|',pl(src(k)),pl(out(k))); t=open(src(k)).read(); s=os.stat(src(k))
+    if k[0]=='neuer Eintrag': t=re.sub(r'\n *<plot>[^<]*</plot>','',t).replace('</title>\n','</title>\n  <plot>NEU</plot>\n',1)
+    elif k[0]=='leer': t=re.sub('<plot>[^<]*','<plot>',t)
+    elif k[0]=='ergaenzt': t=re.sub('<plot>([^<]*)',r'<plot>\1 NEU',t)
+    elif k[0]=='Review': t=t.replace('</movie>','  <review></review>\n</movie>').replace('<plot>ALT','<plot>NEU')
+    else: t=re.sub('<plot>[^<]*','<plot>NEU',t)
+    open(src(k),'w').write(t)
+    if k[0]=='alte Zeit': os.utime(src(k),ns=(s.st_atime_ns,s.st_mtime_ns))
+    if k[0]=='Kleinstzeit': os.utime(src(k),ns=(s.st_atime_ns,s.st_mtime_ns+50))
+for k in K: c('POST',f"/Items/{it(k,I)['Id']}/Refresh?{V[k[1]]}")
+time.sleep(25); I=get()
+for k in K: print('PQ nachher |',key(k),'|',it(k,I).get('Overview'),'| Original',pl(src(k)),'| Kopie',pl(out(k)),flush=True)
+for v in V:
+    for p in (T+'/tvshow.nfo',E+'.nfo'): t=open(p).read(); open(p,'w').write(re.sub('<plot>[^<]*','<plot>NEU '+v,t))
+    S=get('Series'); F=get('Episode'); [c('POST',f"/Items/{i['Id']}/Refresh?Recursive=true&{V[v]}") for i in S.values()]; time.sleep(8)
+    print('PQ Serie |',v,'|',[i.get('Overview') for i in get('Series').values()],[i.get('Overview') for i in get('Episode').values()],flush=True)
+print('PQ fertig')
