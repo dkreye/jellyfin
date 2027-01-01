@@ -56,4 +56,28 @@ for i in sorted(c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Epis
     if '/teile/' not in i['Path']: continue
     x=c('GET',f"/Users/{U}/Items/{i['Id']}"); q=c('GET',f"/Videos/{i['Id']}/AdditionalParts?userId={U}")
     print('SE Teile |',os.path.basename(i['Path']),'|',i['Name'],'S',i.get('ParentIndexNumber'),'E',i.get('IndexNumber'),'|',i.get('Overview'),'| PartCount',x.get('PartCount'),'Versionen',len(x.get('MediaSources',[])),'| weitere',[(y['Name'],(y.get('RunTimeTicks')or 0)//10**7) for y in q['Items']],'Laufzeit',(x.get('RunTimeTicks')or 0)//10**7,x.get('CumulativeRunTimeTicks'),flush=True)
+
+for t in (' - pt1',' - pt2'): shutil.copy('/b/v.mkv',f'{SB}/{BN} - S01E05 - Zweite Folge{t}.mkv')
+open(f'{SB}/{BN} - S01E05 - Zweite Folge - pt1.nfo','w').write('<episodedetails>\n  <title>pt NFO</title>\n  <season>1</season>\n  <episode>5</episode>\n  <plot>Text aus pt1.nfo</plot>\n</episodedetails>\n')
+TR={'serie':'/b/ro/tr/Better Call Saul (2015) {tmdb-60059}','film':'/b/ro/tf/Jaws (1975)'}
+os.makedirs(TR['serie']); os.makedirs(TR['film']); shutil.copy('/b/v.mkv',TR['serie']+'/Better Call Saul S01E01.mkv'); shutil.copy('/b/v.mkv',TR['film']+'/Jaws (1975).mkv')
+NF={'serie':(TR['serie']+'/tvshow.nfo','tvshow'),'film':(TR['film']+'/Jaws (1975).nfo','movie')}
+for p,r in NF.values(): open(p,'w').write(f'<{r}>\n  <title>Mein Titel</title>\n  <plot>Mein Text</plot>\n  <tagline></tagline>\n</{r}>\n')
+lib('tr',['/ro/tr'],F,True)
+c('POST','/Library/VirtualFolders?name=tf&collectionType=movies&refreshLibrary=false',{'LibraryOptions':{'Enabled':True,'EnableRealtimeMonitor':False,'SaveLocalMetadata':True,'MetadataSavers':['Nfo'],'PreferredMetadataLanguage':'de','PathInfos':[{'Path':'/ro/tf'}],'TypeOptions':[{'Type':'Movie','MetadataFetchers':F,'MetadataFetcherOrder':F,'ImageFetchers':[],'ImageFetcherOrder':[]}]}})
+def tr(w):
+    for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Series,Movie&Fields=Path')['Items']:
+        if '/tr/' in i['Path'] or '/tf/' in i['Path']:
+            x=c('GET',f"/Users/{U}/Items/{i['Id']}"); k='serie' if '/tr/' in i['Path'] else 'film'; o=NF[k][0].replace('/b/',O+'/',1)
+            print('SE Treffer',w,'|',x['Name'],'|',(x.get('Overview') or '-')[:20],'| Tagline',x.get('Taglines'),'| Leute',len(x['People']),'G',len(x['Genres']),list(x['ProviderIds']),'| Kopie',re.findall('<(?:title|plot|tagline|tmdbid|imdbid|imdb_id)>[^<]{0,25}',open(o).read()) if os.path.exists(o) else None,flush=True); yield i['Id']
+scan(); time.sleep(25); ids=list(tr('Scan'))
+for v in V:
+    for p,_ in NF.values():
+        o=p.replace('/b/',O+'/',1)
+        if os.path.exists(o): os.remove(o)
+    for i in ids: c('POST',f'/Items/{i}/Refresh?{V[v]}')
+    time.sleep(15); list(tr('Kopie geloescht, '+v))
+for i in c('GET',f'/Items?userId={U}&Recursive=true&IncludeItemTypes=Episode&Fields=Path')['Items']:
+    if 'Zweite Folge' in i['Path']:
+        x=c('GET',f"/Users/{U}/Items/{i['Id']}"); print('SE pt |',os.path.basename(i['Path'])[-25:],'|',x['Name'],x.get('Overview'),'PartCount',x.get('PartCount'))
 print('SE fertig')
