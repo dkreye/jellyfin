@@ -16,13 +16,9 @@ def bild(n,t):
     except Exception as e: print('QU Fehler',n,t,e); return
     x=base64.b64encode(d).decode()
     for k in range(0,len(x),600): print('B64',n+t,x[k:k+600])
-for n in ('Zwei','Vier'): bild(n,'Thumb'); bild(n,'Primary')
-for v in ('false','true'):
-    for n in ('Zwei','Vier'): c('POST',f"/Items/{I[n]}/Refresh?ImageRefreshMode=FullRefresh&MetadataRefreshMode=FullRefresh&ReplaceAllImages={v}&ReplaceAllMetadata={v}")
-    time.sleep(12); show('Aktualisiert '+v)
 # eigener Hintergrund
 d=urllib.request.urlopen(f"{B}/Items/{I['Zwei']}/Images/Primary?api_key={T}").read()
-q=urllib.request.Request(f"{B}/Items/{I['Zwei']}/Images/Backdrop?api_key={T}",base64.b64encode(d),{'Content-Type':'image/jpeg'},method='POST'); print('QU Hintergrund',urllib.request.urlopen(q).status)
+q=urllib.request.Request(f"{B}/Items/{I['Zwei']}/Images/Backdrop",base64.b64encode(d),{'Content-Type':'image/jpeg','Authorization':f'MediaBrowser Token="{T}", Client="t", Device="t", DeviceId="t", Version="1"'},method='POST'); print('QU Hintergrund',urllib.request.urlopen(q).status)
 scan(); time.sleep(10); show('mit Hintergrund')
 c('DELETE',f"/Items/{I['Zwei']}/Images/Backdrop/0"); scan(); time.sleep(10); show('Hintergrund weg')
 print('QU fertig')
