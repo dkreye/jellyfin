@@ -1,6 +1,7 @@
 #pragma warning disable CS1591
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,7 +57,7 @@ namespace MediaBrowser.XbmcMetadata.Providers
                 Fetch(result, path, cancellationToken);
                 if (IsFileOfItem)
                 {
-                    result.EmptyEntries = NfoUpdater.GetEmptyEntries(File.ReadAllText(path));
+                    result.EmptyEntries = GetEmptyEntries(path);
                     result.Item.NfoTicks = _fileSystem.GetLastWriteTimeUtc(file).Ticks;
                 }
 
@@ -99,6 +100,9 @@ namespace MediaBrowser.XbmcMetadata.Providers
 
             return hasChanged;
         }
+
+        private static IReadOnlyCollection<string> GetEmptyEntries(string path)
+            => NfoUpdater.GetEmptyEntries(File.ReadAllText(path));
 
         protected abstract void Fetch(MetadataResult<T> result, string path, CancellationToken cancellationToken);
 
