@@ -79,6 +79,22 @@ public partial class StripCollageBuilder
     }
 
     /// <summary>
+    /// Create a collage of images side by side. They keep their aspect ratio and are cropped to their column.
+    /// </summary>
+    /// <param name="paths">The paths of the images to use in the collage.</param>
+    /// <param name="outputPath">The path at which to place the resulting collage image.</param>
+    /// <param name="width">The desired width of the collage.</param>
+    /// <param name="height">The desired height of the collage.</param>
+    /// <param name="columns">The number of columns. The images repeat if there are fewer.</param>
+    public void BuildColumnCollage(IReadOnlyList<string> paths, string outputPath, int width, int height, int columns)
+    {
+        using var bitmap = BuildColumnCollageBitmap(paths, width, height, columns);
+        using var outputStream = new SKFileWStream(outputPath);
+        using var pixmap = new SKPixmap(new SKImageInfo(width, height), bitmap.GetPixels());
+        pixmap.Encode(outputStream, GetEncodedFormat(outputPath), 90);
+    }
+
+    /// <summary>
     /// Create a thumb collage.
     /// </summary>
     /// <param name="paths">The paths of the images to use in the collage.</param>
@@ -159,6 +175,47 @@ public partial class StripCollageBuilder
         else
         {
             DrawText(canvas, padding, (height / 2f) + (textFont.Metrics.XHeight / 2), libraryName, textPaint, textFont);
+        }
+
+        return bitmap;
+    }
+
+    private SKBitmap BuildColumnCollageBitmap(IReadOnlyList<string> paths, int width, int height, int columns)
+    {
+        var bitmap = new SKBitmap(width, height);
+        var imageIndex = 0;
+
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.Black);
+        for (var column = 0; column < columns; column++)
+        {
+            using var image = SkiaHelper.GetNextValidImage(_skiaEncoder, paths, imageIndex, out imageIndex);
+            if (image is null)
+            {
+                break;
+            }
+
+            var left = width * column / columns;
+            var columnWidth = (width * (column + 1) / columns) - left;
+            var scale = Math.Max((double)columnWidth / image.Width, (double)height / image.Height);
+            var imageInfo = new SKImageInfo(
+                (int)Math.Ceiling(image.Width * scale),
+                (int)Math.Ceiling(image.Height * scale),
+                image.ColorType,
+                image.AlphaType,
+                image.ColorSpace);
+            using var resizedImage = SkiaEncoder.ResizeImage(image, imageInfo);
+            using var paint = new SKPaint();
+
+            canvas.Save();
+            canvas.ClipRect(SKRect.Create(left, 0, columnWidth, height));
+            canvas.DrawImage(
+                resizedImage,
+                left + ((columnWidth - imageInfo.Width) / 2),
+                (height - imageInfo.Height) / 2,
+                SkiaEncoder.DefaultSamplingOptions,
+                paint);
+            canvas.Restore();
         }
 
         return bitmap;

@@ -98,6 +98,8 @@ Sammlungen
   von Hand angelegt.
 - Cover und Sortiername aus dem Ordner der Sammlung, sonst eine Collage
   des Inhalts und der Sortiername eines Films.
+- Reihen im Querformat zeigen den Hintergrund der Sammlung. Hat sie
+  keinen, entsteht auch dafür eine Collage (drei Poster nebeneinander).
 - Innerhalb einer Bibliothek zeigt eine Sammlung nur deren Titel.
 - Erscheinungsdatum und Jahr sind immer die ihres frühesten Titels. Jeder
   Scan gleicht sie ab, außer bei gesperrten Sammlungen.

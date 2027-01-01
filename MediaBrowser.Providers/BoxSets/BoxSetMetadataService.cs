@@ -83,6 +83,14 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
             isRemoved = true;
         }
 
+        var landscape = boxSet.GetImageInfo(ImageType.Thumb, 0);
+        var isLandscapeGenerated = BoxSetCover.IsGenerated(landscape, folder);
+        if (isLandscapeGenerated && refreshOptions.ImageRefreshMode == MetadataRefreshMode.FullRefresh)
+        {
+            boxSet.RemoveImage(landscape!);
+            isRemoved = true;
+        }
+
         var ownBackground = boxSet.GetImages(ImageType.Backdrop).FirstOrDefault(i => BoxSetCover.IsOwn(i, folder));
         if (ownBackground is not null && BoxSetFolder.FindBackground(ownFolder) is null)
         {
@@ -108,6 +116,11 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
 
             var background = BoxSetCover.CopyOwn(BoxSetFolder.FindBackground(ownFolder), folder);
             if (background is not null && BoxSetCover.SetBackground(boxSet, background))
+            {
+                change |= ItemUpdateType.ImageUpdate;
+            }
+
+            if (BoxSetCover.UpdateLandscape(boxSet, () => children.Value, folder, _imageProcessor))
             {
                 change |= ItemUpdateType.ImageUpdate;
             }
@@ -142,7 +155,7 @@ public class BoxSetMetadataService : MetadataService<BoxSet, BoxSetInfo>
                 updateType |= change;
             }
 
-            if (isOwn || isGenerated || ownBackground is not null)
+            if (isOwn || isGenerated || isLandscapeGenerated || ownBackground is not null)
             {
                 BoxSetCover.DeleteUnused(boxSet, folder);
             }

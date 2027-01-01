@@ -770,7 +770,11 @@ public class SkiaEncoder : IImageEncoder
     {
         double ratio = (double)options.Width / options.Height;
 
-        if (ratio >= 1.4)
+        if (options.Columns > 0)
+        {
+            new StripCollageBuilder(this).BuildColumnCollage(options.InputPaths, options.OutputPath, options.Width, options.Height, options.Columns);
+        }
+        else if (ratio >= 1.4)
         {
             new StripCollageBuilder(this).BuildThumbCollage(options.InputPaths, options.OutputPath, options.Width, options.Height, libraryName);
         }

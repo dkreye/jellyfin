@@ -31,5 +31,11 @@ namespace MediaBrowser.Controller.Drawing
         /// </summary>
         /// <value>The height.</value>
         public int Height { get; set; }
+
+        /// <summary>
+        /// Gets or sets the number of images to place side by side over the full height, each cropped to its column.
+        /// </summary>
+        /// <value>The number of columns, or 0 to choose the kind of collage by the aspect ratio.</value>
+        public int Columns { get; set; }
     }
 }

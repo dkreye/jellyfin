@@ -24,6 +24,7 @@ namespace MediaBrowser.Providers.BoxSets;
 public static class BoxSetCover
 {
     private const string Prefix = "collage-";
+    private const string LandscapePrefix = Prefix + "landscape-";
     private const string OwnPrefix = "own-";
     private const string Version = "1";
     private const int MaxPosters = 4;
@@ -79,8 +80,11 @@ public static class BoxSetCover
     /// <param name="path">The path of the image.</param>
     /// <returns>Whether the cover changed.</returns>
     public static bool Set(BaseItem item, string path)
+        => Set(item, ImageType.Primary, path);
+
+    private static bool Set(BaseItem item, ImageType type, string path)
     {
-        if (string.Equals(item.GetImageInfo(ImageType.Primary, 0)?.Path, path, StringComparison.Ordinal))
+        if (string.Equals(item.GetImageInfo(type, 0)?.Path, path, StringComparison.Ordinal))
         {
             return false;
         }
@@ -89,7 +93,7 @@ public static class BoxSetCover
             new ItemImageInfo
             {
                 Path = path,
-                Type = ImageType.Primary,
+                Type = type,
                 DateModified = File.GetLastWriteTimeUtc(path)
             },
             0);
@@ -138,6 +142,68 @@ public static class BoxSetCover
     /// <returns>Whether the cover of the collection changed.</returns>
     public static bool Update(BoxSet item, Func<IReadOnlyList<BaseItem>> getChildren, string folder, IImageProcessor imageProcessor)
         => UpdateFromSources(item, () => SelectSources(getChildren()), folder, imageProcessor);
+
+    /// <summary>
+    /// Creates or updates the landscape image, which is shown where the covers are wide. A background serves as well, so this is only
+    /// for a collection without one.
+    /// </summary>
+    /// <param name="item">The collection.</param>
+    /// <param name="getChildren">Gets the items of the collection.</param>
+    /// <param name="folder">The internal metadata folder of the collection.</param>
+    /// <param name="imageProcessor">Instance of the <see cref="IImageProcessor"/> interface.</param>
+    /// <returns>Whether the landscape image of the collection changed.</returns>
+    public static bool UpdateLandscape(BoxSet item, Func<IReadOnlyList<BaseItem>> getChildren, string folder, IImageProcessor imageProcessor)
+    {
+        var current = item.GetImageInfo(ImageType.Thumb, 0);
+        if (current is not null && !IsGenerated(current, folder))
+        {
+            return false;
+        }
+
+        if (item.HasImage(ImageType.Backdrop))
+        {
+            if (current is not null)
+            {
+                item.RemoveImage(current);
+            }
+
+            return current is not null;
+        }
+
+        var sources = SelectSources(getChildren());
+        if (sources.Count == 0 || (sources.Count > 1 && !imageProcessor.SupportsImageCollageCreation))
+        {
+            return false;
+        }
+
+        // The poster of a single title would not fill the width
+        var images = sources.Count > 1
+            ? sources.Select(i => i.GetImagePath(ImageType.Primary, 0)).ToArray()
+            : new[] { ImageType.Thumb, ImageType.Backdrop }
+                .Select(i => sources[0].GetImageInfo(i, 0))
+                .Where(IsUsable)
+                .Select(i => i!.Path)
+                .Take(1)
+                .ToArray();
+        if (images.Length == 0)
+        {
+            return false;
+        }
+
+        return Create(
+            item,
+            ImageType.Thumb,
+            images,
+            Path.Combine(folder, GetFileName(images, LandscapePrefix)),
+            imageProcessor,
+            new ImageCollageOptions
+            {
+                InputPaths = images,
+                Width = 1280,
+                Height = 720,
+                Columns = IsSquare(sources) ? 2 : 3
+            });
+    }
 
     /// <summary>
     /// Checks whether the cover of a folder may be a copy of the cover of a title in it, made by a former version.
@@ -247,40 +313,51 @@ public static class BoxSetCover
         }
 
         var posters = sources.Select(i => i.GetImagePath(ImageType.Primary, 0)).ToArray();
-        var path = Path.Combine(folder, GetFileName(posters));
-        if (string.Equals(current?.Path, path, StringComparison.Ordinal) && File.Exists(path))
+        return Create(
+            item,
+            ImageType.Primary,
+            posters,
+            Path.Combine(folder, GetFileName(posters, Prefix)),
+            imageProcessor,
+            new ImageCollageOptions
+            {
+                InputPaths = posters.Length == 1 ? posters : Arrange(posters),
+                Width = 800,
+                Height = IsSquare(sources) ? 800 : 1200
+            });
+    }
+
+    private static bool Create(BaseItem item, ImageType type, string[] images, string path, IImageProcessor imageProcessor, ImageCollageOptions options)
+    {
+        if (string.Equals(item.GetImageInfo(type, 0)?.Path, path, StringComparison.Ordinal) && File.Exists(path))
         {
             return false;
         }
 
+        var folder = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(folder);
         if (!File.Exists(path))
         {
             var temporaryPath = Path.Combine(folder, "tmp-" + Path.GetFileName(path));
-            if (posters.Length == 1)
+            if (images.Length == 1)
             {
-                File.Copy(posters[0], temporaryPath, true);
+                File.Copy(images[0], temporaryPath, true);
             }
             else
             {
-                var isSquare = sources.All(i => i is MusicAlbum or Audio or MusicArtist);
-                imageProcessor.CreateImageCollage(
-                    new ImageCollageOptions
-                    {
-                        InputPaths = Arrange(posters),
-                        OutputPath = temporaryPath,
-                        Width = 800,
-                        Height = isSquare ? 800 : 1200
-                    },
-                    item.Name);
+                options.OutputPath = temporaryPath;
+                imageProcessor.CreateImageCollage(options, item.Name);
             }
 
             File.Move(temporaryPath, path, true);
         }
 
-        Set(item, path);
+        Set(item, type, path);
         return true;
     }
+
+    private static bool IsSquare(IReadOnlyList<BaseItem> sources)
+        => sources.All(i => i is MusicAlbum or Audio or MusicArtist);
 
     private static bool HasPrefix(ItemImageInfo? image, string folder, string prefix)
         => image is not null
@@ -301,10 +378,10 @@ public static class BoxSetCover
     }
 
     private static bool HasPoster(BaseItem item)
-    {
-        var image = item.GetImageInfo(ImageType.Primary, 0);
-        return image is { IsLocalFile: true } && Path.HasExtension(image.Path) && File.Exists(image.Path);
-    }
+        => IsUsable(item.GetImageInfo(ImageType.Primary, 0));
+
+    private static bool IsUsable(ItemImageInfo? image)
+        => image is { IsLocalFile: true } && Path.HasExtension(image.Path) && File.Exists(image.Path);
 
     private static string GetTitleKey(BaseItem item)
     {
@@ -320,8 +397,8 @@ public static class BoxSetCover
         return item.Id.ToString("N", CultureInfo.InvariantCulture);
     }
 
-    private static string GetFileName(string[] posters)
-        => Prefix + GetHash(posters) + (posters.Length == 1 ? Path.GetExtension(posters[0]) : ".jpg");
+    private static string GetFileName(string[] posters, string prefix)
+        => prefix + GetHash(posters) + (posters.Length == 1 ? Path.GetExtension(posters[0]) : ".jpg");
 
     private static string GetHash(string[] posters)
     {

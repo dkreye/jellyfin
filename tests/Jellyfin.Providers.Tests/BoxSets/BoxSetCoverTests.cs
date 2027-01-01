@@ -133,6 +133,63 @@ public sealed class BoxSetCoverTests : IDisposable
     }
 
     [Fact]
+    public void UpdateLandscape_WithoutBackground_CreatesACollage()
+    {
+        var item = new BoxSet { Name = "Collection" };
+        var children = new[] { Movie("a", 1982), Movie("b", 2000) };
+
+        Assert.True(UpdateLandscape(item, children));
+        Assert.False(UpdateLandscape(item, children));
+        Assert.True(Update(item, children));
+        BoxSetCover.DeleteUnused(item, _folder);
+
+        Assert.Equal((3, 1280, 720), (_collages[0].Columns, _collages[0].Width, _collages[0].Height));
+        Assert.Equal(["a", "b"], _collages[0].InputPaths.Select(Path.GetFileNameWithoutExtension));
+        Assert.True(BoxSetCover.IsGenerated(item.GetImageInfo(ImageType.Thumb, 0), _folder));
+        Assert.True(File.Exists(item.GetImagePath(ImageType.Thumb, 0)));
+        Assert.True(File.Exists(item.GetImagePath(ImageType.Primary, 0)));
+    }
+
+    [Fact]
+    public void UpdateLandscape_GivesWayToABackground()
+    {
+        var item = new BoxSet { Name = "Collection" };
+        var children = new[] { Movie("a", 1982), Movie("b", 2000) };
+        Assert.True(UpdateLandscape(item, children));
+
+        item.AddImage(new ItemImageInfo { Path = CreateFile("background"), Type = ImageType.Backdrop });
+
+        Assert.True(UpdateLandscape(item, children));
+        Assert.False(item.HasImage(ImageType.Thumb));
+        Assert.False(UpdateLandscape(item, children));
+    }
+
+    [Fact]
+    public void UpdateLandscape_WithARealImage_LeavesItAlone()
+    {
+        var item = new BoxSet { Name = "Collection" };
+        var thumb = CreateFile("thumb");
+        item.SetImage(new ItemImageInfo { Path = thumb, Type = ImageType.Thumb }, 0);
+
+        Assert.False(UpdateLandscape(item, Movie("a", 1982), Movie("b", 2000)));
+        Assert.Equal(thumb, item.GetImagePath(ImageType.Thumb, 0));
+    }
+
+    [Fact]
+    public void UpdateLandscape_WithASingleTitle_UsesItsBackground()
+    {
+        var item = new BoxSet { Name = "Collection" };
+        var movie = Movie("a", 1982);
+        Assert.False(UpdateLandscape(item, movie));
+
+        movie.AddImage(new ItemImageInfo { Path = CreateFile("background"), Type = ImageType.Backdrop });
+
+        Assert.True(UpdateLandscape(item, movie));
+        Assert.Empty(_collages);
+        Assert.Equal("background", File.ReadAllText(item.GetImagePath(ImageType.Thumb, 0)));
+    }
+
+    [Fact]
     public void Update_WithoutPosters_CreatesNothing()
     {
         var item = new BoxSet { Name = "Collection" };
@@ -180,6 +237,9 @@ public sealed class BoxSetCoverTests : IDisposable
 
     private bool Update(BoxSet item, params BaseItem[] children)
         => BoxSetCover.Update(item, () => children, _folder, _imageProcessor.Object);
+
+    private bool UpdateLandscape(BoxSet item, params BaseItem[] children)
+        => BoxSetCover.UpdateLandscape(item, () => children, _folder, _imageProcessor.Object);
 
     private Movie Movie(string name, int year, string? tmdbId = null, string? edition = null)
     {
