@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Controller.Collections;
+using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
@@ -142,6 +143,22 @@ namespace MediaBrowser.Controller.Entities.Movies
             return IHasEdition.ReadTag(System.IO.Path.GetFileName(Path))
                 ?? (IsInMixedFolder ? null : IHasEdition.ReadTag(System.IO.Path.GetFileName(ContainingFolderPath)));
         }
+
+        /// <summary>
+        /// Extras belong to the movie, so all of its editions have them, no matter which one they are stored with.
+        /// </summary>
+        /// <returns>The ids of all versions of all editions.</returns>
+        protected override Guid[] GetExtraOwnerIds()
+            => IHasEdition.GetEditions(this, null, new DtoOptions(false))
+                .OfType<Movie>()
+                .Where(i => !i.Id.Equals(Id))
+                .SelectMany(i => i.GetExtraOwnerIdsOfVersions())
+                .Concat(GetExtraOwnerIdsOfVersions())
+                .Distinct()
+                .ToArray();
+
+        private Guid[] GetExtraOwnerIdsOfVersions()
+            => base.GetExtraOwnerIds();
 
         public override double GetDefaultPrimaryImageAspectRatio()
         {

@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using Jellyfin.Api.Extensions;
 using Jellyfin.Api.Helpers;
 using Jellyfin.Api.ModelBinders;
-using Jellyfin.Data.Enums;
 using Jellyfin.Extensions;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
@@ -119,32 +118,7 @@ public class MoviesController : BaseJellyfinApiController
         }
 
         var dtoOptions = new DtoOptions { Fields = fields };
-        var providerIds = new Dictionary<string, string>();
-        foreach (var provider in new[] { MediaBrowser.Model.Entities.MetadataProvider.Tmdb, MediaBrowser.Model.Entities.MetadataProvider.Imdb, MediaBrowser.Model.Entities.MetadataProvider.Tvdb })
-        {
-            if (item.TryGetProviderId(provider, out var id))
-            {
-                providerIds[provider.ToString()] = id;
-            }
-        }
-
-        IReadOnlyList<BaseItem> editions = [item];
-        var libraries = _libraryManager.GetCollectionFolders(item).ToList<BaseItem>();
-        if (providerIds.Count > 0 && libraries.Count > 0)
-        {
-            var query = new InternalItemsQuery(user)
-            {
-                IncludeItemTypes = [item.GetBaseItemKind()],
-                HasAnyProviderId = providerIds,
-                Recursive = true,
-                DtoOptions = dtoOptions
-            };
-            editions = _libraryManager.GetItemList(query, libraries)
-                .OrderBy(i => !string.IsNullOrEmpty(((IHasEdition)i).Edition))
-                .ThenBy(i => ((IHasEdition)i).Edition, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-        }
-
+        var editions = IHasEdition.GetEditions(item, user, dtoOptions);
         return new QueryResult<BaseItemDto>(_dtoService.GetBaseItemDtos(editions, dtoOptions, user));
     }
 }

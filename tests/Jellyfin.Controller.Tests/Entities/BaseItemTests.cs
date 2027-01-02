@@ -746,6 +746,36 @@ public class BaseItemTests
     }
 
     [Fact]
+    public void GetExtras_OfAnEdition_CoverEveryEditionOfTheMovie()
+    {
+        var standard = new Movie { Id = Guid.NewGuid(), Path = "/Movies/A/A.mkv" };
+        var directorsCut = new Movie { Id = Guid.NewGuid(), Path = "/Movies/A DC/A DC.mkv", Edition = "Director's Cut" };
+        var unidentified = new Movie { Id = Guid.NewGuid(), Path = "/Movies/A X/A X.mkv", Edition = "X" };
+        standard.SetProviderId(MetadataProvider.Tmdb, "11");
+        directorsCut.SetProviderId(MetadataProvider.Tmdb, "11");
+
+        var ownerIds = new List<Guid[]>();
+        var libraryManager = new Mock<ILibraryManager>();
+        libraryManager.Setup(x => x.GetCollectionFolders(It.IsAny<BaseItem>())).Returns([new Folder { Id = Guid.NewGuid() }]);
+        libraryManager.Setup(x => x.GetLinkedAlternateVersions(It.IsAny<Video>())).Returns([]);
+        libraryManager.Setup(x => x.GetLocalAlternateVersionIds(It.IsAny<Video>())).Returns([]);
+        libraryManager.Setup(x => x.GetItemList(It.Is<InternalItemsQuery>(q => q.HasAnyProviderId!["Tmdb"] == "11"), It.IsAny<List<BaseItem>>()))
+            .Returns([directorsCut, standard]);
+        libraryManager.Setup(x => x.GetItemList(It.Is<InternalItemsQuery>(q => q.OwnerIds.Length > 0)))
+            .Callback<InternalItemsQuery>(q => ownerIds.Add(q.OwnerIds))
+            .Returns([]);
+        BaseItem.LibraryManager = libraryManager.Object;
+
+        Assert.Empty(standard.GetExtras());
+        Assert.Empty(directorsCut.GetExtras());
+        Assert.Empty(unidentified.GetExtras());
+
+        Assert.Equal(new[] { standard.Id, directorsCut.Id }.Order(), ownerIds[0].Order());
+        Assert.Equal(new[] { standard.Id, directorsCut.Id }.Order(), ownerIds[1].Order());
+        Assert.Equal([unidentified.Id], ownerIds[2]);
+    }
+
+    [Fact]
     public void GetOwnedVersionIds_CoversEveryLocalVersion()
     {
         var (primary, alt1, alt2) = SetupVersionGroup();

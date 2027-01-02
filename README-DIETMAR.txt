@@ -76,7 +76,10 @@ ANPASSUNGEN IM FORK
 
 Editionen
 - <edition> der NFO oder {edition-X} im Dateinamen, für Filme und Serien.
-- Ein Titel kennt seine anderen Editionen (Anzeige in Plezy+).
+- Ein Titel kennt seine anderen Editionen (Anzeige in Plezy+). Das sind
+  die Titel derselben Bibliothek mit gleicher TMDb-, IMDb- oder TVDB-ID.
+- Extras gehören zum Film: Jede Edition zeigt die Extras aller Editionen.
+  In Ordnern mit mehreren Editionen sucht Jellyfin keine Extras.
 
 Mehrteilige Videos (Name - pt1.mkv, Name - pt2.mkv)
 - Laufzeit, "Weiterschauen" und "Gesehen" gelten für alle Teile zusammen.
