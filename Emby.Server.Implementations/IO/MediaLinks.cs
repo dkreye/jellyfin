@@ -124,6 +124,17 @@ public sealed class MediaLinks
         => HasOnlyLink(path) && Resolve(path + Extension)?.Target is FileInfo target ? target.FullName : path;
 
     /// <summary>
+    /// Checks whether a file or folder comes from a link. The symbolic links are kept, so this also holds after the link was deleted.
+    /// </summary>
+    /// <param name="path">The path in the library.</param>
+    /// <returns>Whether it is only known from a link.</returns>
+    public bool IsFromLink(string path)
+        => IsIn(path, _linksPath)
+            || (!File.Exists(path)
+                && Path.GetDirectoryName(path) is { } folder
+                && new FileInfo(GetSymlink(GetPhysicalPath(folder), Path.GetFileName(path))).LinkTarget is not null);
+
+    /// <summary>
     /// Deletes the link to a file or folder. The target is kept.
     /// </summary>
     /// <param name="path">The path in the library.</param>

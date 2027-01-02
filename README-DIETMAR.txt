@@ -197,6 +197,8 @@ Links auf Filme und Extras
   anderen Stelle einer Film-Bibliothek. Inhalt: das Ende des Zielpfads
   oder ein Pfad ab ./ oder ../, leer = Suche nach NAME.
 - Löschen in Jellyfin entfernt nur den Link.
+- Ist die Linkdatei weg, verschwindet der Eintrag beim nächsten Scan,
+  auch wenn der Bibliotheksordner danach leer ist.
 
 Filter (Weboberfläche und Plezy+)
 - Zugeordnet, Duplikate, Auflösung, Dynamikumfang, mit/ohne Edition,

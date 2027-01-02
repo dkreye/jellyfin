@@ -564,6 +564,10 @@ namespace Emby.Server.Implementations.IO
             => _links.GetContentPath(path);
 
         /// <inheritdoc />
+        public virtual bool IsFromLink(string path)
+            => _links.IsFromLink(path);
+
+        /// <inheritdoc />
         public virtual bool DeleteLink(string path)
             => _links.Delete(path);
 
