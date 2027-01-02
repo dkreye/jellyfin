@@ -4,7 +4,7 @@ def w(p,x=''): os.makedirs(os.path.dirname('/b/'+p),exist_ok=True); open('/b/'+p
 def v(p): os.makedirs(os.path.dirname('/b/'+p),exist_ok=True); shutil.copy('/b/v.mkv','/b/'+p)
 def film(lb,n,t,y,ed=None,i=None,vs=('',)):
     for s in vs: v(f'{lb}/{n}/{n}{s}.mkv')
-    w(f'{lb}/{n}/{n}{vs[0]}.nfo',f'<movie>\n  <title>{t}</title>\n  <year>{y}</year>\n'+(f'  <edition>{ed}</edition>\n' if ed else '')+(f'  <uniqueid type="{i[0]}" default="true">{i[1]}</uniqueid>\n' if i else '')+'</movie>\n')
+    for s in vs: w(f'{lb}/{n}/{n}{s}.nfo',f'<movie>\n  <title>{t}</title>\n  <year>{y}</year>\n'+(f'  <edition>{ed}</edition>\n' if ed else '')+(f'  <uniqueid type="{i[0]}" default="true">{i[1]}</uniqueid>\n' if i else '')+'</movie>\n')
 film('Filme','Alpha (2001)','Alpha',2001,None,('tmdb','11')); film('Filme','Alpha (2001) DC','Alpha',2001,'Directors Cut',('tmdb','11')); film('Filme','Alpha (2001) {edition-Lang}','Alpha',2001,None,('tmdb','11'),(' - 1080p',' - 2160p'))
 v('Filme/Alpha (2001)/trailers/Trailer A.mkv'); v('Filme/Alpha (2001) DC/featurettes/Making.mkv'); v('Filme/Alpha (2001) DC/trailers/Trailer DC.mkv'); v('Filme/Alpha (2001) {edition-Lang}/behind the scenes/Kulissen.mkv')
 film('Filme','Beta (2002)','Beta',2002,None,('imdb','tt22')); film('Filme','Beta (2002) X','Beta',2002,'X',('imdb','tt22')); v('Filme/Beta (2002) X/featurettes/Nur X.mkv')
@@ -25,7 +25,7 @@ scan(); scan(); show('1')
 scan(); show('2')
 # gesehen gilt gemeinsam
 al=[i for i in items('Filme') if i['Name']=='Alpha']; x=c('GET',f"/Items/{al[0]['Id']}/SpecialFeatures?userId={U}")[0]; c('POST',f"/UserPlayedItems/{x['Id']}?userId={U}")
-print('LW gesehen',[[ (e['Name'],e['UserData']['Played']) for e in c('GET',f"/Items/{i['Id']}/SpecialFeatures?userId={U}")] for i in al])
+print('LW gesehen',[i['Path'] for i in al]); print('LW gesehen',[[ (e['Name'],e['UserData']['Played']) for e in c('GET',f"/Items/{i['Id']}/SpecialFeatures?userId={U}")] for i in al])
 shutil.rmtree('/b/Filme/Alpha (2001) DC'); scan(); show('DC weg')
 print('LW',os.popen("docker logs jf 2>&1 | grep '\\[ERR\\]' | head -20").read().replace('\n','\nLW '))
 print('LW fertig')
