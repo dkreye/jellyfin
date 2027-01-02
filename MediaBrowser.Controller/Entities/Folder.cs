@@ -405,7 +405,7 @@ namespace MediaBrowser.Controller.Entities
             }
 
             // For top parents i.e. Library folders, skip the validation if it's empty or inaccessible
-            if (item.IsTopParent && !directoryService.IsAccessible(item.ContainingFolderPath) && !HadOnlyLinks(item))
+            if (item.IsTopParent && !directoryService.IsAccessible(item.ContainingFolderPath))
             {
                 Logger.LogWarning("Library folder {LibraryFolderPath} is inaccessible or empty, skipping", item.ContainingFolderPath);
                 return false;
@@ -413,12 +413,6 @@ namespace MediaBrowser.Controller.Entities
 
             return true;
         }
-
-        // Then the folder is empty because the links were deleted, there are no files that could come back
-        private static bool HadOnlyLinks(BaseItem item)
-            => item is Folder folder
-                && folder.GetRecursiveChildren(i => !i.IsFolder, false) is { Count: > 0 } items
-                && items.All(i => !string.IsNullOrEmpty(i.Path) && FileSystem.IsFromLink(i.Path));
 
         private async Task ValidateChildrenInternal2(IProgress<double> progress, bool recursive, bool refreshChildMetadata, bool allowRemoveRoot, MetadataRefreshOptions refreshOptions, IDirectoryService directoryService, CancellationToken cancellationToken)
         {

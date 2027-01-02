@@ -143,13 +143,6 @@ namespace MediaBrowser.Model.IO
         string GetContentPath(string path);
 
         /// <summary>
-        /// Checks whether a file or folder in a library comes from a link, or came from one that is gone.
-        /// </summary>
-        /// <param name="path">The path in the library.</param>
-        /// <returns>Whether it is only known from a link.</returns>
-        bool IsFromLink(string path);
-
-        /// <summary>
         /// Deletes the link a file or folder in a library comes from. The content is kept.
         /// </summary>
         /// <param name="path">The path in the library.</param>

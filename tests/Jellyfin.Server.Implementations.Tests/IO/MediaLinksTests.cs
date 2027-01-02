@@ -143,22 +143,6 @@ public sealed class MediaLinksTests : IDisposable
         Assert.False(_fileSystem.DeleteLink(GetPath("A/Film (2000)")));
     }
 
-    [Fact]
-    public void DeletedLinks_AreStillKnown()
-    {
-        Write("B/Film (2000).link", string.Empty);
-        Write("B/Doku (2010).mkv.link", string.Empty);
-        Write("B/Eigene.mkv", "eigene");
-        var paths = _fileSystem.GetFileSystemEntries(GetPath("B")).Select(i => i.FullName).ToList();
-        var film = Path.Combine(paths.Single(i => Path.GetFileName(i) == "Film (2000)"), "Film (2000).mkv");
-
-        Directory.Delete(GetPath("B"), true);
-
-        Assert.True(_fileSystem.IsFromLink(film));
-        Assert.True(_fileSystem.IsFromLink(GetPath("B/Doku (2010).mkv")));
-        Assert.False(_fileSystem.IsFromLink(GetPath("B/Eigene.mkv")));
-    }
-
     private string GetPath(string path)
         => Path.Combine(_root, path);
 
