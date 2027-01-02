@@ -107,11 +107,17 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.BoxSets
 
                 if (collection is not null)
                 {
+                    var english = await TmdbUtils.GetEnglishAsync(
+                        string.IsNullOrEmpty(collection.Overview),
+                        language,
+                        (englishLanguage, imageLanguages) => _tmdbClientManager.GetCollectionAsync(tmdbId, englishLanguage, imageLanguages, info.MetadataCountryCode, cancellationToken)).ConfigureAwait(false);
+                    result.ResultLanguage = TmdbUtils.GetTextLanguage(collection.Overview, english?.Overview, language);
+
                     var item = new BoxSet
                     {
                         // The collection is found by its name after every scan, so it has to stay
                         Name = string.IsNullOrEmpty(info.Name) ? collection.Name : info.Name,
-                        Overview = collection.Overview
+                        Overview = english is null ? collection.Overview : english.Overview
                     };
 
                     item.SetProviderId(MetadataProvider.Tmdb, collection.Id.ToString(CultureInfo.InvariantCulture));

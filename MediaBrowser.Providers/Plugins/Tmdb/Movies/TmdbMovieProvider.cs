@@ -196,18 +196,24 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.Movies
                 return new MetadataResult<Movie>();
             }
 
+            var english = await TmdbUtils.GetEnglishAsync(
+                string.IsNullOrEmpty(movieResult.Overview) || string.IsNullOrEmpty(movieResult.Tagline),
+                info.MetadataLanguage,
+                (language, imageLanguages) => _tmdbClientManager.GetMovieAsync(tmdbId, language, imageLanguages, info.MetadataCountryCode, cancellationToken)).ConfigureAwait(false);
+            var overview = string.IsNullOrEmpty(movieResult.Overview) ? english?.Overview : movieResult.Overview;
+
             var movie = new Movie
             {
                 Name = movieResult.Title ?? movieResult.OriginalTitle,
                 OriginalTitle = movieResult.OriginalTitle,
-                Overview = movieResult.Overview?.Replace("\n\n", "\n", StringComparison.InvariantCulture),
-                Tagline = movieResult.Tagline,
+                Overview = overview?.Replace("\n\n", "\n", StringComparison.InvariantCulture),
+                Tagline = string.IsNullOrEmpty(movieResult.Tagline) ? english?.Tagline : movieResult.Tagline,
                 ProductionLocations = movieResult.ProductionCountries?.Select(pc => pc.Name).ToArray() ?? Array.Empty<string>()
             };
             var metadataResult = new MetadataResult<Movie>
             {
                 HasMetadata = true,
-                ResultLanguage = info.MetadataLanguage,
+                ResultLanguage = TmdbUtils.GetTextLanguage(movieResult.Overview, english?.Overview, info.MetadataLanguage),
                 Item = movie
             };
 

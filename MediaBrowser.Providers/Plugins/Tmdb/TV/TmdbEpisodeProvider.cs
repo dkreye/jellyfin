@@ -105,17 +105,21 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
             }
 
             TvEpisode? episodeResult = null;
+            string? overview;
+            var isEnglish = false;
             if (info.IndexNumberEnd.HasValue)
             {
                 var startindex = episodeNumber;
                 var endindex = info.IndexNumberEnd;
                 List<TvEpisode>? result = null;
+                var numbers = new List<int>();
                 for (int? episode = startindex; episode <= endindex; episode++)
                 {
                     var episodeInfo = await _tmdbClientManager.GetEpisodeAsync(seriesTmdbId, seasonNumber, episode.Value, info.SeriesDisplayOrder, info.MetadataLanguage, TmdbUtils.GetImageLanguagesParam(info.MetadataLanguage, info.MetadataCountryCode), info.MetadataCountryCode, cancellationToken).ConfigureAwait(false);
                     if (episodeInfo is not null)
                     {
                         (result ??= new List<TvEpisode>()).Add(episodeInfo);
+                        numbers.Add(episode.Value);
                     }
                 }
 
@@ -126,7 +130,6 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                     {
                         Id = result[0].Id,
                         Name = result[0].Name,
-                        Overview = result[0].Overview,
                         AirDate = result[0].AirDate,
                         VoteAverage = result[0].VoteAverage,
                         ExternalIds = result[0].ExternalIds,
@@ -134,19 +137,21 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                         Credits = result[0].Credits
                     };
 
+                    overview = await GetOverviewAsync(result[0], numbers[0]).ConfigureAwait(false);
+
                     if (result.Count > 1)
                     {
                         var name = new StringBuilder(episodeResult.Name);
-                        var overview = new StringBuilder(episodeResult.Overview);
+                        var overviews = new StringBuilder(overview);
 
                         for (int i = 1; i < result.Count; i++)
                         {
                             name.Append(" / ").Append(result[i].Name);
-                            overview.Append(" / ").Append(result[i].Overview);
+                            overviews.Append(" / ").Append(await GetOverviewAsync(result[i], numbers[i]).ConfigureAwait(false));
                         }
 
                         episodeResult.Name = name.ToString();
-                        episodeResult.Overview = overview.ToString();
+                        overview = overviews.ToString();
                     }
                 }
                 else
@@ -159,20 +164,22 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                 episodeResult = await _tmdbClientManager
                     .GetEpisodeAsync(seriesTmdbId, seasonNumber, episodeNumber.Value, info.SeriesDisplayOrder, info.MetadataLanguage, TmdbUtils.GetImageLanguagesParam(info.MetadataLanguage, info.MetadataCountryCode), info.MetadataCountryCode, cancellationToken)
                     .ConfigureAwait(false);
-            }
 
-            if (episodeResult is null)
-            {
-                return metadataResult;
+                if (episodeResult is null)
+                {
+                    return metadataResult;
+                }
+
+                overview = await GetOverviewAsync(episodeResult, episodeNumber.Value).ConfigureAwait(false);
             }
 
             metadataResult.HasMetadata = true;
             metadataResult.QueriedById = true;
 
-            if (!string.IsNullOrEmpty(episodeResult.Overview))
+            if (!string.IsNullOrEmpty(overview))
             {
-                // if overview is non-empty, we can assume that localized data was returned
-                metadataResult.ResultLanguage = info.MetadataLanguage;
+                // A localized overview of another provider wins over the English one
+                metadataResult.ResultLanguage = isEnglish ? TmdbUtils.English : info.MetadataLanguage;
             }
 
             var item = new Episode
@@ -185,7 +192,7 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                     ? DateTime.SpecifyKind(episodeResult.AirDate.Value, DateTimeKind.Local).ToUniversalTime()
                     : null,
                 ProductionYear = episodeResult.AirDate?.Year,
-                Overview = episodeResult.Overview,
+                Overview = overview,
                 CommunityRating = Convert.ToSingle(episodeResult.VoteAverage)
             };
 
@@ -318,6 +325,17 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
             metadataResult.Item = item;
 
             return metadataResult;
+
+            async Task<string?> GetOverviewAsync(TvEpisode episode, int number)
+            {
+                var english = await TmdbUtils.GetEnglishAsync(
+                    string.IsNullOrEmpty(episode.Overview),
+                    info.MetadataLanguage,
+                    (language, imageLanguages) => _tmdbClientManager.GetEpisodeAsync(seriesTmdbId, seasonNumber, number, info.SeriesDisplayOrder, language, imageLanguages, info.MetadataCountryCode, cancellationToken)).ConfigureAwait(false);
+                isEnglish |= !string.IsNullOrEmpty(english?.Overview);
+
+                return english is null ? episode.Overview : english.Overview;
+            }
         }
 
         /// <inheritdoc />

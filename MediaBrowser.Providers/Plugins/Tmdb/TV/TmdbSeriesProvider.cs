@@ -228,11 +228,21 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                 return result;
             }
 
+            var english = await TmdbUtils.GetEnglishAsync(
+                string.IsNullOrEmpty(tvShow.Overview),
+                info.MetadataLanguage,
+                (language, imageLanguages) => _tmdbClientManager.GetSeriesAsync(tmdbIdInt, language, imageLanguages, info.MetadataCountryCode, cancellationToken)).ConfigureAwait(false);
+
             result = new MetadataResult<Series>
             {
                 Item = MapTvShowToSeries(tvShow, info.MetadataCountryCode),
-                ResultLanguage = info.MetadataLanguage ?? tvShow.OriginalLanguage
+                ResultLanguage = TmdbUtils.GetTextLanguage(tvShow.Overview, english?.Overview, info.MetadataLanguage ?? tvShow.OriginalLanguage)
             };
+
+            if (english is not null)
+            {
+                result.Item.Overview = english.Overview;
+            }
 
             foreach (var person in GetPersons(tvShow))
             {

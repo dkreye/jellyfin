@@ -5,8 +5,10 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Model.Entities;
+using MediaBrowser.Providers.Manager;
 using TMDbLib.Objects.General;
 using TMDbLib.Objects.Search;
 using TMDbLib.Objects.TvShows;
@@ -28,6 +30,11 @@ namespace MediaBrowser.Providers.Plugins.Tmdb
         /// Name of the provider.
         /// </summary>
         public const string ProviderName = "TheMovieDb";
+
+        /// <summary>
+        /// The language to use where there is no text in the requested one.
+        /// </summary>
+        public const string English = "en";
 
         /// <summary>
         /// API key to use when performing an API call.
@@ -387,6 +394,30 @@ namespace MediaBrowser.Providers.Plugins.Tmdb
                    && (string.Equals(video.Type, "trailer", StringComparison.OrdinalIgnoreCase)
                        || string.Equals(video.Type, "teaser", StringComparison.OrdinalIgnoreCase));
         }
+
+        /// <summary>
+        /// Gets the English version of an entry if TMDb has no text in the requested language. TMDb itself leaves it empty.
+        /// </summary>
+        /// <typeparam name="T">The type of the entry.</typeparam>
+        /// <param name="isTextMissing">Whether the localized entry lacks a text.</param>
+        /// <param name="language">The requested language.</param>
+        /// <param name="getEntry">Gets the entry, given the language and the image languages.</param>
+        /// <returns>The English entry, or null if it is not needed or does not exist.</returns>
+        public static async Task<T?> GetEnglishAsync<T>(bool isTextMissing, string? language, Func<string, string, Task<T?>> getEntry)
+            where T : class
+            => isTextMissing && !string.IsNullOrEmpty(language) && !MetadataLanguageUtils.MatchesPreferredLanguage(language, English)
+                ? await getEntry(English, GetImageLanguagesParam(English)).ConfigureAwait(false)
+                : null;
+
+        /// <summary>
+        /// Gets the language of a text that may have been replaced by the English one.
+        /// </summary>
+        /// <param name="text">The localized text.</param>
+        /// <param name="englishText">The English text.</param>
+        /// <param name="language">The requested language.</param>
+        /// <returns>The language to report, so that a localized text of another provider wins over an English one.</returns>
+        public static string? GetTextLanguage(string? text, string? englishText, string? language)
+            => string.IsNullOrEmpty(text) && !string.IsNullOrEmpty(englishText) ? English : language;
 
         /// <summary>
         /// Normalizes a language string for use with TMDb's include image language parameter.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using MediaBrowser.Controller.Entities.Movies;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Providers.Plugins.Tmdb;
@@ -19,6 +20,32 @@ namespace Jellyfin.Providers.Tests.Tmdb
         public static void NormalizeLanguage_Valid_Success(string input, string expected)
         {
             Assert.Equal(expected, TmdbUtils.NormalizeLanguage(input));
+        }
+
+        [Theory]
+        [InlineData(true, "de", true)]
+        [InlineData(true, "de-CH", true)]
+        [InlineData(false, "de", false)]
+        [InlineData(true, "en", false)]
+        [InlineData(true, "en-GB", false)]
+        [InlineData(true, null, false)]
+        [InlineData(true, "", false)]
+        public static async Task GetEnglishAsync_OnlyForAMissingTextInAnotherLanguage(bool isTextMissing, string? language, bool expected)
+        {
+            var result = await TmdbUtils.GetEnglishAsync(isTextMissing, language, (l, i) => Task.FromResult<string?>(l + "|" + i));
+
+            Assert.Equal(expected ? "en|en,null" : null, result);
+        }
+
+        [Theory]
+        [InlineData("deutsch", null, "de")]
+        [InlineData("deutsch", "english", "de")]
+        [InlineData("", "english", "en")]
+        [InlineData(null, "english", "en")]
+        [InlineData(null, null, "de")]
+        public static void GetTextLanguage_IsEnglishForTheFallback(string? text, string? englishText, string expected)
+        {
+            Assert.Equal(expected, TmdbUtils.GetTextLanguage(text, englishText, "de"));
         }
 
         [Theory]

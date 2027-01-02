@@ -64,11 +64,17 @@ namespace MediaBrowser.Providers.Plugins.Tmdb.TV
                 return result;
             }
 
+            var english = await TmdbUtils.GetEnglishAsync(
+                string.IsNullOrEmpty(seasonResult.Overview),
+                info.MetadataLanguage,
+                (language, imageLanguages) => _tmdbClientManager.GetSeasonAsync(seriesId, seasonNumber.Value, language, imageLanguages, info.MetadataCountryCode, cancellationToken)).ConfigureAwait(false);
+
             result.HasMetadata = true;
+            result.ResultLanguage = TmdbUtils.GetTextLanguage(seasonResult.Overview, english?.Overview, info.MetadataLanguage);
             result.Item = new Season
             {
                 IndexNumber = seasonNumber,
-                Overview = seasonResult.Overview,
+                Overview = english is null ? seasonResult.Overview : english.Overview,
                 PremiereDate = seasonResult.AirDate,
                 ProductionYear = seasonResult.AirDate?.Year
             };

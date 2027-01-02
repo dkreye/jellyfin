@@ -151,6 +151,9 @@ NFO-Dateien
   Nach dem Ändern alter Namen oder bei falschem altem Datum hilft
   "Alle Metadaten ersetzen".
 - Fehlt <sorttitle>, wird beim Schreiben der Titel ohne Artikel ergänzt.
+- Fehlt bei TMDb die Beschreibung oder der Werbespruch in der Sprache der
+  Bibliothek, kommt der englische Text. Er steht danach in der NFO und
+  bleibt, auch wenn es später einen übersetzten gibt.
 
 Zuordnung (Fix)
 - Automatisch zählen nur sichere Treffer von TMDb und OMDb: gleicher
